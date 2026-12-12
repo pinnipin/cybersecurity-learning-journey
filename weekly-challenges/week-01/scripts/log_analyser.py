@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 from pprint import pprint
+from pathlib import Path
 
 def parse_logs(log_file):
     with open(log_file, "r") as f:
@@ -18,7 +19,9 @@ def parse_logs(log_file):
             print("Invalid log entry detected. Proceeding with the rest of the logs")
     return entries
 
-parsed = parse_logs("auth.log")
+dir = Path(__file__).resolve().parent.parent
+log_file = dir / "logs" / "auth.log"
+parsed = parse_logs(log_file)
 
 def analyse_logs(records):
     attempts = dict()
