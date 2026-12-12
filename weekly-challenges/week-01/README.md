@@ -19,18 +19,26 @@ The challenge involves writing a Python script that is able to automatically par
 ## 3. Investigation and Approach
 
 ### Step 1 – Initial Observation
+![Initial Observation](evidence/01-initial-observation.png)
+
 Each entry in the log was split nicely into four sections - timestamp, username, ip and status. Each section of the log is separated by ' | '. Some IP addresses make many failed login attempts to the same username, this may be an indicator of a brute-force attack.
 
 ### Step 2 – My Plan
 Use a Python script to parse the logs into a format easier to work with. Then, manipulate the results, probably using a dictionary, to map the various IP addresses and usernames to number of failed login attempts and whether they managed to successfully log in in the end.
 
 ### Step 3 – Initial Solution
+![Initial Solution 1](evidence/02-initial-solution.png)
+
 I wrote a function parse_logs(log_file) to make use of the separator found earlier and split the logs into a list of dictionaries line by line.
+![Initial Solution 2](evidence/03-initial-solution-2.png)
+
 Then, I wrote a function analyse_logs(records) that makes use of the output from the previous function. This function groups the log output by IP address, and then by username, and stores a list of timestamps for each attempt. 
 Then, it checks every successful login and sees if the same IP address and username experienced at least 5 failed login attempts before that, using the datetime library.
 Finally, the function only returns the IP addresses and usernames that have had at least 5 failed login attempts. adding a flag for whether they managed to successfully log in afterwards.
 
 ### Step 4 – Results
+![Initial Results](evidence/04-initial-results.png)
+
 Terminal output shows that 3 different IP addresses were flagged by the function. These IP addresses could be investigated for brute-force activity, but the current functions do not account for how the logs are spread out over time. If someone had 5 failed login attempts across a week, it may be normal. But if these same login attempts were within a few seconds of each other, it would be a whole different story.
 
 ## 4. Limitations
@@ -40,10 +48,19 @@ Secondly, the functions do not take into account the frequency of login attempts
 
 ## 5. Final Solution
 I decided to add two more functions that could complement the output of my initial two functions to provide a more well-rounded report of the logs. Both functions also make use of the output of the log parser.
+
+![Final solution 1](evidence/05-final-solution-1.png)
+
 The first function I added was IP_wide_analyse(records). It adds up the total failed login attempts by an IP address, regardless of the target username. While quite simple, it may be useful to detect password spraying. This is able to solve the first key limitation I identified.
+
+![Final solution 2](evidence/06-final-solution-2.png)
+
 The second function I added was IP_wide_rolling_window_alert(records). It has a similar functionality to the first new function. However, instead of outputting the total counts, it tracks how many failed attempts happen within a rolling 60 second window.
 I made use of the datetime library to compare timestamps and sort them in chronological order, before subtracting them from each other to check if they fit the window.
 Finally, if the count of failed attempts in this window reaches 5, the alert is raised. This is able to solve the second key limitation I identified.
+
+![Final result](evidence/07-final-result.png)
+
 As seen in the terminal output, these functions are able to add more information to help analysts understand the logs better.
 
 ## 6. Lessons Learned and Skills Gained
