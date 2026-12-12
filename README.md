@@ -14,8 +14,8 @@ I am a student developing my skills and knowledge in cybersecurity through pract
 
 ## Certifications
 
-- TryHackMe SEC1
-- TryHackMe SAL1
+- [TryHackMe SEC1](https://assets.tryhackme.com/certification-certificate/6afa6e8a8e46fe36e907c1e8.pdf)
+- [TryHackMe SAL1](https://assets.tryhackme.com/certification-certificate/6b1b49a1110f231c1afdbde3.pdf)
 
 ## Weekly Cybersecurity Challenges
 
