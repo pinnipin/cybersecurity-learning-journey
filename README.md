@@ -21,8 +21,9 @@ I am a student developing my skills and knowledge in cybersecurity through pract
 
 | Challenge | Domain | Status |
 |---|---|---|
-| Week 01 | Security Analysis | Completed |
-| Week 02 | To be updated | Upcoming |
+| Week 01 | [Security Analysis](weekly-challenges/week-01/README.md) | Completed |
+| Week 02 | [Networking Fundamentals and Network Security](weekly-challenges/week-02/README.md) | Completed |
+| Week 03 | To be updated | Upcoming |
 
 See the [Weekly Challenges](weekly-challenges/) folder for my technical write-ups.
 

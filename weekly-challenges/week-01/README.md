@@ -5,7 +5,7 @@
 - Date completed: 12/12/2026
 - Cybersecurity domain: Security analysis
 - Platform: Windows
-- Difficulty: Intermediate introductory
+- Difficulty: Beginner–Intermediate
 
 ### Objective
 - Parse structured security logs using Python
