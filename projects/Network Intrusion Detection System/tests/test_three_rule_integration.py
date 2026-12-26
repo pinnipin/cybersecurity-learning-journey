@@ -120,7 +120,8 @@ def execute_three_rules(records, config=None):
     if config is None:
         config = make_three_rule_config()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
     engine = DetectionEngine(rules)
 
     alerts, failures = engine.detect(records)
@@ -191,7 +192,8 @@ def execute_three_rules_with_failures(
         records = make_three_rule_records()
 
     config = make_three_rule_config()
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
     engine = DetectionEngine(rules)
 
     detect_mocks = {}
@@ -269,6 +271,11 @@ def assert_failure_outcome(
         expected_failure_rule_ids
     )
 
+    assert all(
+        failure.stage == "EXECUTION"
+        for failure in result.failures
+    )
+
     return result
 
 def make_three_rule_report(
@@ -333,7 +340,8 @@ def make_reusable_three_rule_engine(config=None):
     if config is None:
         config = make_three_rule_config()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
     engine = DetectionEngine(rules)
 
     return engine, rules
@@ -366,7 +374,8 @@ def make_second_batch(records):
 def test_three_rule_initialisation():
     config = make_three_rule_config()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
 
     assert len(rules) == 3
 
@@ -380,7 +389,8 @@ def test_three_rule_initialisation():
 def test_three_rule_initialisation_order():
     config = make_three_rule_config()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
 
     expected_order = [
         rule_id
@@ -1150,9 +1160,11 @@ def test_input_records_unchanged_after_failures():
 def test_engine_recovers_after_temporary_rule_failure():
     records = make_three_rule_records()
 
-    rules = initialise_rules(
+    rules, initialisation_failures = initialise_rules(
         make_three_rule_config()
     )
+
+    assert initialisation_failures == []
 
     engine = DetectionEngine(rules)
 
@@ -1216,9 +1228,11 @@ def test_engine_recovers_after_temporary_rule_failure():
 def test_engine_recovers_after_complete_rule_failure():
     records = make_three_rule_records()
 
-    rules = initialise_rules(
+    rules, initialisation_failures = initialise_rules(
         make_three_rule_config()
     )
+
+    assert initialisation_failures == []
 
     engine = DetectionEngine(rules)
 
@@ -1487,7 +1501,8 @@ def test_three_rule_disabled_detection_statistics():
     config = make_three_rule_config()
     config.enabled_rules = set()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
 
     assert rules == []
 
@@ -1850,12 +1865,12 @@ def test_three_rule_failure_visibility_in_both_modes():
 
     summary_failures = get_section(
         summary_report,
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
     detailed_failures = get_section(
         detailed_report,
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
     assert summary_failures == detailed_failures
@@ -1864,6 +1879,12 @@ def test_three_rule_failure_visibility_in_both_modes():
         summary_failures,
         "Rule ID:",
         FREQUENCY_RULE_ID,
+    )
+
+    assert_field(
+        summary_failures,
+        "Stage:",
+        "EXECUTION",
     )
 
     assert_field(
@@ -1929,7 +1950,7 @@ def test_three_rule_complete_failure_report():
 
     failures = get_section(
         report,
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
     failure_blocks = []
@@ -1984,6 +2005,7 @@ def test_three_rule_complete_failure_report():
         )
 
         assert_field(block, "Rule ID:", rule_id)
+        assert_field(block, "Stage:", "EXECUTION")
 
         assert_field(
             block,

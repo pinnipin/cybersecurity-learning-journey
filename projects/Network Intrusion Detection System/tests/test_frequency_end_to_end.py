@@ -552,7 +552,7 @@ def test_multi_rule_summary_detailed_consistency():
         "ALERT SUMMARY",
         "ALERTS BY RULE",
         "AFFECTED RECORDS",
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     ]
 
     for section in sections:
@@ -577,10 +577,10 @@ def test_multi_rule_application_no_execution_failures():
 
         failures = get_section(
             detection_report,
-            "RULE EXECUTION FAILURES"
+            "RULE FAILURES"
         )
 
-        assert "No rule execution failures" in failures
+        assert "No rule failures" in failures
 
 
 if __name__ == "__main__":

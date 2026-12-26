@@ -5,6 +5,7 @@ from config import (
     UnusualPortConfig,
     HighConnectionFrequencyConfig,
     DestinationDiversityConfig,
+    KnownMaliciousIPConfig,
     get_default_config
 )
 
@@ -482,6 +483,175 @@ def test_destination_diversity_defers_numerical_validation():
     assert config.diversity_threshold == 0
     assert config.window_seconds == -1
     assert config.cooldown_seconds == -5
+
+# ========================================
+# KNOWN MALICIOUS IP CONFIGURATION
+# ========================================
+
+# Test 35: Default Known Malicious IP configuration
+def test_default_known_malicious_ip_config():
+    configurations = (
+        get_default_config(),
+        NIDSConfig("test.csv", set()),
+    )
+
+    for config in configurations:
+        assert isinstance(
+            config.known_malicious_ip,
+            KnownMaliciousIPConfig,
+        )
+
+        assert type(
+            config.known_malicious_ip.malicious_ips
+        ) is set
+
+        assert (
+            config.known_malicious_ip.malicious_ips
+            == set()
+        )
+
+        assert (
+            "KNOWN_MALICIOUS_IP"
+            not in config.enabled_rules
+        )
+
+    # Preserve the existing six-argument
+    # positional constructor contract.
+    unusual = UnusualPortConfig(
+        {80, 443},
+        {53},
+    )
+
+    frequency = HighConnectionFrequencyConfig(
+        8, 15, 10
+    )
+
+    diversity = DestinationDiversityConfig(
+        6, 20, 10
+    )
+
+    legacy = NIDSConfig(
+        "test.csv",
+        {"UNUSUAL_DST_PORT"},
+        unusual,
+        True,
+        frequency,
+        diversity,
+    )
+
+    assert legacy.data_file_path == "test.csv"
+    assert legacy.enabled_rules == {"UNUSUAL_DST_PORT"}
+    assert legacy.unusual_port is unusual
+    assert legacy.show_alert_details is True
+    assert legacy.high_connection_frequency is frequency
+    assert legacy.destination_diversity is diversity
+
+    assert isinstance(
+        legacy.known_malicious_ip,
+        KnownMaliciousIPConfig,
+    )
+
+    assert legacy.known_malicious_ip.malicious_ips == set()
+
+
+# Test 36: IOC configuration independence
+def test_known_malicious_ip_config_independence():
+    factories = (
+        get_default_config,
+        lambda: NIDSConfig("test.csv", set()),
+    )
+
+    for factory in factories:
+        first = factory()
+        second = factory()
+
+        assert (
+            first.known_malicious_ip
+            is not second.known_malicious_ip
+        )
+
+        assert (
+            first.known_malicious_ip.malicious_ips
+            is not second.known_malicious_ip.malicious_ips
+        )
+
+        assert first.known_malicious_ip.malicious_ips == set()
+        assert second.known_malicious_ip.malicious_ips == set()
+
+        first.known_malicious_ip.malicious_ips.add(
+            "192.0.2.100"
+        )
+
+        assert first.known_malicious_ip.malicious_ips == {
+            "192.0.2.100"
+        }
+
+        assert second.known_malicious_ip.malicious_ips == set()
+
+        fresh = factory()
+
+        assert fresh.known_malicious_ip.malicious_ips == set()
+
+        assert (
+            fresh.known_malicious_ip
+            is not first.known_malicious_ip
+        )
+
+        assert (
+            fresh.known_malicious_ip.malicious_ips
+            is not first.known_malicious_ip.malicious_ips
+        )
+
+
+# Test 37: Custom Known Malicious IP configuration
+def test_custom_known_malicious_ip_config():
+    supplied_ips = {
+        "192.0.2.100",
+        "2001:db8::100",
+    }
+
+    custom = KnownMaliciousIPConfig(
+        malicious_ips=supplied_ips
+    )
+
+    config = NIDSConfig(
+        data_file_path="test.csv",
+        enabled_rules={"KNOWN_MALICIOUS_IP"},
+        known_malicious_ip=custom,
+    )
+
+    assert config.data_file_path == "test.csv"
+
+    assert config.enabled_rules == {
+        "KNOWN_MALICIOUS_IP"
+    }
+
+    assert config.known_malicious_ip is custom
+
+    assert config.known_malicious_ip.malicious_ips == {
+        "192.0.2.100",
+        "2001:db8::100",
+    }
+
+    default = get_default_config()
+
+    assert config.unusual_port == default.unusual_port
+
+    assert (
+        config.high_connection_frequency
+        == default.high_connection_frequency
+    )
+
+    assert (
+        config.destination_diversity
+        == default.destination_diversity
+    )
+
+    assert config.show_alert_details is False
+
+    assert default.known_malicious_ip.malicious_ips == set()
+
+    assert default.enabled_rules == {"UNUSUAL_DST_PORT"}
 
 if __name__ == "__main__":
     run_tests(globals())

@@ -50,7 +50,8 @@ def execute_rules(config=None, records=None):
     if records is None:
         records = make_integration_records()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
     engine = DetectionEngine(rules)
 
     alerts, failures = engine.detect(records)
@@ -202,7 +203,8 @@ def test_overlapping_affected_records():
 
 def test_first_rule_failure_isolation():
     config = make_multi_rule_config()
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
 
     engine = DetectionEngine(rules)
     records = make_integration_records()
@@ -221,12 +223,14 @@ def test_first_rule_failure_isolation():
     assert len(failures) == 1
     assert failures[0].rule_id == PORT_RULE
     assert failures[0].exception_type == "RuntimeError"
+    assert failures[0].stage == "EXECUTION"
     assert failures[0].message == "Simulated port rule failure"
 
 
 def test_second_rule_failure_isolation():
     config = make_multi_rule_config()
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
 
     engine = DetectionEngine(rules)
     records = make_integration_records()
@@ -247,6 +251,7 @@ def test_second_rule_failure_isolation():
     assert len(failures) == 1
     assert failures[0].rule_id == FREQUENCY_RULE
     assert failures[0].exception_type == "RuntimeError"
+    assert failures[0].stage == "EXECUTION"
     assert failures[0].message == (
         "Simulated frequency rule failure"
     )
@@ -288,7 +293,7 @@ def test_multi_rule_summary_report():
     assert FREQUENCY_RULE in report
 
     assert "Individual alert details are disabled" in report
-    assert "No rule execution failures" in report
+    assert "No rule failures" in report
 
     assert "ALERT-0001" not in report
     assert "ALERT-0002" not in report
@@ -312,7 +317,7 @@ def test_multi_rule_detailed_report():
     assert "TEST:1" in report
 
     assert "Individual alert details are disabled" not in report
-    assert "No rule execution failures" in report
+    assert "No rule failures" in report
 
 
 def test_multi_rule_input_preservation():

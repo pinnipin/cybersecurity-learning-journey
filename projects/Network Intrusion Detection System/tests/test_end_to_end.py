@@ -39,7 +39,8 @@ def execute_detection(config=None):
 
     eligible = get_eligible_records()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
     engine = DetectionEngine(rules)
 
     alerts, failures = engine.detect(eligible)
@@ -404,7 +405,7 @@ def test_complete_summary_mode():
     assert "ALERT-0001" not in report
     assert EXPECTED_ALERT_RECORD not in report
 
-    assert "No rule execution failures" in report
+    assert "No rule failures" in report
 
 
 # Test 8: Detailed-mode execution
@@ -418,7 +419,7 @@ def test_complete_detailed_mode():
     section = get_section(
         report,
         "INDIVIDUAL ALERTS",
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     )
 
     assert_field(section, "Alert ID:", "ALERT-0001")
@@ -471,11 +472,11 @@ def test_reporting_mode_consistency():
     assert summary_prefix == detailed_prefix
 
     summary_failures = summary_report.split(
-        "RULE EXECUTION FAILURES\n", 1
+        "RULE FAILURES\n", 1
     )[1]
 
     detailed_failures = detailed_report.split(
-        "RULE EXECUTION FAILURES\n", 1
+        "RULE FAILURES\n", 1
     )[1]
 
     assert summary_failures == detailed_failures
@@ -532,7 +533,7 @@ def test_real_disabled_detection():
     assert "Detection disabled by configuration" in report
     assert "No enabled rules" in report
     assert "No alerts generated" in report
-    assert "No rule execution failures" in report
+    assert "No rule failures" in report
 
     assert "ALERT-0001" not in report
 

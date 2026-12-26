@@ -4,7 +4,7 @@ from math import isclose
 from detection_reporter import generate_detection_statistics
 from tests.fixtures import make_alert, make_failure, make_result
 from tests.runner import run_tests
-
+from models import RuleFailure
 
 # Test 1: Detection disabled
 def test_detection_disabled():
@@ -375,6 +375,141 @@ def test_input_preservation():
     assert result == original
     assert second_stats["alerts"]["by_rule"]["RULE_A"] == 1
 
+
+# Test 17: Mixed-stage failure statistics
+def test_mixed_stage_failure_statistics():
+    supported = {
+        "UNUSUAL_DST_PORT",
+        "HIGH_CONNECTION_FREQUENCY",
+        "DESTINATION_DIVERSITY",
+        "KNOWN_MALICIOUS_IP",
+    }
+
+    initialisation_failure = RuleFailure(
+        rule_id="KNOWN_MALICIOUS_IP",
+        exception_type="ValueError",
+        message="No valid malicious IPs supplied",
+        stage="INITIALISATION",
+    )
+
+    execution_failure = RuleFailure(
+        rule_id="HIGH_CONNECTION_FREQUENCY",
+        exception_type="RuntimeError",
+        message="Simulated frequency execution failure",
+        stage="EXECUTION",
+    )
+
+    alert = make_alert(
+        alert_id="ALERT-0001",
+        rule_id="UNUSUAL_DST_PORT",
+        severity="LOW",
+        record_ids=["RECORD:1"],
+    )
+
+    # Scenario 1: Mixed failures with successful rules.
+    result = make_result(
+        supported=supported.copy(),
+        enabled=supported.copy(),
+        alerts=[alert],
+        failures=[
+            initialisation_failure,
+            execution_failure,
+        ],
+        eligible_count=4,
+    )
+
+    original = deepcopy(result)
+
+    stats = generate_detection_statistics(result)
+
+    assert stats["execution"] == {
+        "status": "PARTIAL",
+        "eligible_records": 4,
+    }
+
+    assert stats["rules"] == {
+        "supported": 4,
+        "enabled": 4,
+        "disabled": 0,
+        "successful": 2,
+        "failed": 2,
+    }
+
+    assert stats["alerts"] == {
+        "total": 1,
+        "by_severity": {
+            "LOW": 1,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0,
+        },
+        "by_rule": {
+            "UNUSUAL_DST_PORT": 1,
+            "HIGH_CONNECTION_FREQUENCY": 0,
+            "DESTINATION_DIVERSITY": 0,
+            "KNOWN_MALICIOUS_IP": 0,
+        },
+    }
+
+    assert stats["affected_records"] == {
+        "count": 1,
+        "percentage": 25.0,
+    }
+
+    assert result == original
+
+    # Scenario 2: Mixed failures with no successful
+    # enabled rules and two genuinely disabled rules.
+    result = make_result(
+        supported=supported.copy(),
+        enabled={
+            "HIGH_CONNECTION_FREQUENCY",
+            "KNOWN_MALICIOUS_IP",
+        },
+        failures=[
+            initialisation_failure,
+            execution_failure,
+        ],
+        eligible_count=4,
+    )
+
+    original = deepcopy(result)
+
+    stats = generate_detection_statistics(result)
+
+    assert stats["execution"] == {
+        "status": "FAILED",
+        "eligible_records": 4,
+    }
+
+    assert stats["rules"] == {
+        "supported": 4,
+        "enabled": 2,
+        "disabled": 2,
+        "successful": 0,
+        "failed": 2,
+    }
+
+    assert stats["alerts"] == {
+        "total": 0,
+        "by_severity": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0,
+        },
+        "by_rule": {
+            "HIGH_CONNECTION_FREQUENCY": 0,
+            "KNOWN_MALICIOUS_IP": 0,
+        },
+    }
+
+    assert stats["affected_records"] == {
+        "count": 0,
+        "percentage": 0.0,
+    }
+
+    assert result == original
 
 if __name__ == "__main__":
     run_tests(globals())

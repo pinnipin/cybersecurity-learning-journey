@@ -111,13 +111,14 @@ def format_detection_report(statistics: dict, result: DetectionResult, show_aler
                 output += f"{'Message:':<25}{alert.message:>6}\n\n"
     else:
         output += "Individual alert details are disabled\n\n"
-    output += "RULE EXECUTION FAILURES\n"
+    output += "RULE FAILURES\n"
     if statistics['rules']['failed'] > 0:
         for failure in result.failures:
             output += f"{'Rule ID:':<25}{failure.rule_id:>6}\n"
+            output += f"{'Stage:':<25}{failure.stage:>6}\n"
             output += f"{'Exception type:':<25}{failure.exception_type:>6}\n"
             output += f"{'Message:':<25}{failure.message:>6}\n\n"
     else:
-        output += "No rule execution failures\n\n"
+        output += "No rule failures\n\n"
     output += "========================================"
     return output

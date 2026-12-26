@@ -645,7 +645,7 @@ def test_frequency_report_compatibility():
     details = get_section(
         report,
         "INDIVIDUAL ALERTS",
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     )
 
     assert_field(details, "Alert ID:", "ALERT-0001")
@@ -671,10 +671,10 @@ def test_frequency_report_compatibility():
 
     failure_section = get_section(
         report,
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     )
 
-    assert "No rule execution failures" in [
+    assert "No rule failures" in [
         line.strip()
         for line in failure_section.splitlines()
     ]

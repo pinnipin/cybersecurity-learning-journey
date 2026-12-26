@@ -19,7 +19,7 @@ EXPECTED_SECTION_HEADINGS = {
     "ALERTS BY RULE",
     "AFFECTED RECORDS",
     "INDIVIDUAL ALERTS",
-    "RULE EXECUTION FAILURES",
+    "RULE FAILURES",
 }
 
 
@@ -39,8 +39,8 @@ def make_sample_report() -> str:
         "MEDIUM: 1",
         "LOW: 1",
         "",
-        "RULE EXECUTION FAILURES",
-        "No rule execution failures",
+        "RULE FAILURES",
+        "No rule failures",
     ])
 
 
@@ -160,7 +160,7 @@ def test_explicit_extract_section_before_final_section():
     section = get_section(
         report,
         "ALERT SUMMARY",
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
     assert section == (
@@ -415,10 +415,10 @@ def test_automatic_extract_final_section():
 
     section = get_section(
         report,
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
-    assert section == "No rule execution failures"
+    assert section == "No rule failures"
 
 
 def test_automatic_preserves_single_content_line():
@@ -474,12 +474,12 @@ def test_automatic_empty_final_section():
     report = (
         "ALERT SUMMARY\n"
         "Total alerts: 2\n"
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     )
 
     section = get_section(
         report,
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
     assert section == ""
@@ -629,7 +629,7 @@ def test_automatic_and_explicit_extraction_agree():
         ),
         (
             "ALERT SUMMARY",
-            "RULE EXECUTION FAILURES",
+            "RULE FAILURES",
         ),
     ]
 

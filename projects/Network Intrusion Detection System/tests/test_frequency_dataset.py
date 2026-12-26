@@ -83,7 +83,8 @@ def execute_dataset_evaluation(
 
     records = get_eligible_records()
 
-    rules = initialise_rules(config)
+    rules, initialisation_failures = initialise_rules(config)
+    assert initialisation_failures == []
     engine = DetectionEngine(rules)
 
     alerts, failures = engine.detect(records)

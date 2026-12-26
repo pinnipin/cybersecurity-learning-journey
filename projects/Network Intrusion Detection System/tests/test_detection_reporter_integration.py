@@ -22,6 +22,7 @@ from tests.fixtures import (
 
 from tests.report_assertions import (
     get_section,
+    assert_field,
     assert_evidence,
 )
 
@@ -297,15 +298,24 @@ def test_rule_failure_reporting():
         report = get_detection_report(printer)
 
         assert "All enabled rules failed" in report
-        assert failure.rule_id in report
-        assert failure.exception_type in report
-        assert failure.message in report
+
+        section = get_section(report, "RULE FAILURES")
+
+        assert_field(section, "Rule ID:", failure.rule_id)
+        assert_field(section, "Stage:", "EXECUTION")
+
+        assert_field(
+            section,
+            "Exception type:",
+            failure.exception_type
+        )
+
+        assert_field(section, "Message:", failure.message)
 
         assert (
             "Individual alert details are disabled"
             in report
         )
-
 
 # Test 8: Empty dataset
 def test_empty_dataset_reporting():
@@ -372,7 +382,11 @@ def test_successful_no_alert_reporting():
 
         assert "COMPLETED" in report
         assert "No alerts generated" in report
-        assert "No rule execution failures" in report
+
+        section = get_section(report, "RULE FAILURES")
+
+        assert "No rule failures" in section
+        assert "Stage:" not in section
 
 
 # Test 11: Both reports printed in order

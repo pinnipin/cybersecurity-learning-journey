@@ -2,11 +2,11 @@ from rules.base import DetectionRule
 from models import Record, Alert
 
 class UnusualPortRule(DetectionRule):
-    def __init__(self, tcp: set[int], udp: set[int]) -> None:
-        self._validate_set(tcp)
-        self._common_tcp = tcp.copy()
-        self._validate_set(udp)
-        self._common_udp = udp.copy()
+    def __init__(self, common_tcp_ports: set[int], common_udp_ports: set[int]) -> None:
+        self._validate_set(common_tcp_ports)
+        self._common_tcp = common_tcp_ports.copy()
+        self._validate_set(common_udp_ports)
+        self._common_udp = common_udp_ports.copy()
 
     @property
     def rule_id(self) -> str:

@@ -346,10 +346,10 @@ def test_three_rule_application_no_execution_failures():
 
     failures = get_section(
         detection,
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
-    assert "No rule execution failures" in [
+    assert "No rule failures" in [
         line.strip()
         for line in failures.splitlines()
     ]
@@ -550,7 +550,7 @@ def test_three_rule_application_detail_visibility():
         "ALERT SUMMARY",
         "ALERTS BY RULE",
         "AFFECTED RECORDS",
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     ):
         assert get_section(
             hidden_detection,
@@ -818,10 +818,10 @@ def test_three_rule_application_detection_disabled():
 
     failures = get_section(
         detection,
-        "RULE EXECUTION FAILURES",
+        "RULE FAILURES",
     )
 
-    assert "No rule execution failures" in [
+    assert "No rule failures" in [
         line.strip()
         for line in failures.splitlines()
     ]

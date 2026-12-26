@@ -45,6 +45,7 @@ class RuleFailure:
     rule_id: str
     exception_type: str
     message: str
+    stage: str = "EXECUTION"
 
 @dataclass
 class DetectionResult:

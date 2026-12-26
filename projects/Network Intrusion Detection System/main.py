@@ -1,16 +1,18 @@
 from rules.base import DetectionRule
-from models import Record, DetectionResult
+from models import Record, DetectionResult, RuleFailure
 from parser import csv_parser
 from validator import validate_connection
 from reporter import generate_statistics, format_report
-from config import NIDSConfig, UnusualPortConfig, HighConnectionFrequencyConfig, DestinationDiversityConfig, get_default_config
+from config import NIDSConfig, UnusualPortConfig, HighConnectionFrequencyConfig, DestinationDiversityConfig, KnownMaliciousIPConfig, get_default_config
 from rules.unusual_port import UnusualPortRule
 from rules.high_connection_frequency import HighConnectionFrequencyRule
 from rules.destination_diversity import DestinationDiversityRule
+from rules.known_malicious_ip import KnownMaliciousIPRule
 from detection_engine import DetectionEngine
 from detection_reporter import generate_detection_statistics, format_detection_report
+from normaliser import normalise_ip_addresses
 
-RECOGNISED_RULES = {"UNUSUAL_DST_PORT", "HIGH_CONNECTION_FREQUENCY", "DESTINATION_DIVERSITY"}
+RECOGNISED_RULES = {"UNUSUAL_DST_PORT", "HIGH_CONNECTION_FREQUENCY", "DESTINATION_DIVERSITY", "KNOWN_MALICIOUS_IP"}
 
 def check_integrity(records: list[Record], parser_failed_records: list[Record], invalid_records: list[Record], warning_records: list[Record], valid_records: list[Record]) -> None:
     record_ids = set()
@@ -37,10 +39,21 @@ def prepare_eligible_records(records: list[Record], valid_records: list[Record],
     for record in records:
         if record.record_id in eligible_ids:
             eligible.append(record)
+    normalise_ip_addresses(eligible)
     eligible.sort(key=lambda record: record.connection.timestamp)
     return eligible
 
-def initialise_rules(config: NIDSConfig) -> list[DetectionRule]:
+def create_rule(config: object, expected_class: type, rule: type[DetectionRule], rule_id: str) -> tuple[DetectionRule | None, RuleFailure | None]:
+    try:
+        if not isinstance(config, expected_class):
+            raise TypeError(f"Config for {rule_id} is not a valid {expected_class.__name__} object")
+        new_rule = rule(**vars(config))
+    except Exception as e:
+        return (None, RuleFailure(rule_id=rule_id, exception_type=type(e).__name__, message=str(e), stage="INITIALISATION"))
+    else:
+        return (new_rule, None)
+
+def initialise_rules(config: NIDSConfig) -> tuple[list[DetectionRule], list[RuleFailure]]:
     if not isinstance(config, NIDSConfig):
         raise TypeError("Config is not a valid NIDSConfig object")
     if type(config.enabled_rules) != set:
@@ -51,26 +64,30 @@ def initialise_rules(config: NIDSConfig) -> list[DetectionRule]:
         if rule not in RECOGNISED_RULES:
             raise ValueError("Enabled rule is not in recognised rule list")
     rules = []
+    failures = []
     if "UNUSUAL_DST_PORT" in config.enabled_rules:
-        if isinstance(config.unusual_port, UnusualPortConfig):
-            rules.append(UnusualPortRule(config.unusual_port.common_tcp_ports, config.unusual_port.common_udp_ports))
-        else:
-            raise TypeError("Config for unusual port detection rule is not a valid UnusualPortConfig object")
+        rule, failure = create_rule(config.unusual_port, UnusualPortConfig, UnusualPortRule, "UNUSUAL_DST_PORT")
+        rules.append(rule)
+        failures.append(failure)
     if "HIGH_CONNECTION_FREQUENCY" in config.enabled_rules:
-        if isinstance(config.high_connection_frequency, HighConnectionFrequencyConfig):
-            rules.append(HighConnectionFrequencyRule(config.high_connection_frequency.connection_threshold, config.high_connection_frequency.window_seconds, config.high_connection_frequency.cooldown_seconds))
-        else:
-            raise TypeError("Config for high connection frequency rule is not a valid HighConnectionFrequencyConfig object")
+        rule, failure = create_rule(config.high_connection_frequency, HighConnectionFrequencyConfig, HighConnectionFrequencyRule, "HIGH_CONNECTION_FREQUENCY")
+        rules.append(rule)
+        failures.append(failure)
     if "DESTINATION_DIVERSITY" in config.enabled_rules:
-        if isinstance(config.destination_diversity, DestinationDiversityConfig):
-            rules.append(DestinationDiversityRule(config.destination_diversity.diversity_threshold, config.destination_diversity.window_seconds, config.destination_diversity.cooldown_seconds))
-        else:
-            raise TypeError("Config for destination diversity rule is not a valid DestinationDiversityConfig object")
-    return rules
+        rule, failure = create_rule(config.destination_diversity, DestinationDiversityConfig, DestinationDiversityRule, "DESTINATION_DIVERSITY")
+        rules.append(rule)
+        failures.append(failure)
+    if "KNOWN_MALICIOUS_IP" in config.enabled_rules:
+        rule, failure = create_rule(config.known_malicious_ip, KnownMaliciousIPConfig, KnownMaliciousIPRule, "KNOWN_MALICIOUS_IP")
+        rules.append(rule)
+        failures.append(failure)
+    rules = [rule for rule in rules if rule is not None]
+    failures = [failure for failure in failures if failure is not None]
+    return (rules, failures)
 
 def main():
     config = get_default_config()
-    rules = initialise_rules(config)
+    rules, failures = initialise_rules(config)
     file_path = config.data_file_path
     if len(rules) > 0:
         engine = DetectionEngine(rules)
@@ -100,10 +117,11 @@ def main():
     print(report)
     eligible = prepare_eligible_records(records, valid_records, warning_records)
     if engine is not None:
-        alerts, failures = engine.detect(eligible)
+        alerts, execution_failures = engine.detect(eligible)
     else:
         alerts = []
-        failures = []
+        execution_failures = []
+    failures.extend(execution_failures)
     result = DetectionResult(alerts, failures, len(eligible), RECOGNISED_RULES.copy(), config.enabled_rules.copy())
     detection_stats = generate_detection_statistics(result)
     detection_report = format_detection_report(detection_stats, result, config.show_alert_details)

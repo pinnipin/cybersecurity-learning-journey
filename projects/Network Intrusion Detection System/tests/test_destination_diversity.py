@@ -86,10 +86,10 @@ def assert_diversity_report_summary(report: str) -> None:
 
     failure_section = get_section(
         report,
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     )
 
-    assert "No rule execution failures" in [
+    assert "No rule failures" in [
         line.strip()
         for line in failure_section.splitlines()
     ]
@@ -764,7 +764,7 @@ def test_diversity_summary_report_compatibility():
     details = get_section(
         report,
         "INDIVIDUAL ALERTS",
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     )
 
     detail_lines = [
@@ -813,7 +813,7 @@ def test_diversity_detailed_report_compatibility():
     details = get_section(
         report,
         "INDIVIDUAL ALERTS",
-        "RULE EXECUTION FAILURES"
+        "RULE FAILURES"
     )
 
     assert_field(
