@@ -1,0 +1,8 @@
+scenario,source_ip,destination_ip,expected_observation,qualification
+uncommon port,192.168.1.15,203.0.113.20,8443,Flag if outside configured common ports
+uncommon port,192.168.1.15,198.51.100.15,8080,Flag if outside configured common ports
+ICMP,192.168.1.12,192.168.1.1,Ports not applicable,Skip port rule
+incomplete TCP,192.168.1.13,203.0.113.21,Missing destination port,Retain with data quality warning
+frequency,192.168.1.20,203.0.113.30,Six connections over ten seconds,Alert depends on threshold
+sequential destinations,192.168.1.21,192.168.1.40 through 192.168.1.43,Four sequential destinations,Alert depends on rule conditions
+simulated threat list,192.168.1.14,203.0.113.99,Designated fictional test indicator,Only flag if explicitly added to local test list

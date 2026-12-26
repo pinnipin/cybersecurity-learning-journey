@@ -1,0 +1,2 @@
+connection_state,duration,bytes_received,bytes_sent,packet_count,protocol,dst_port,src_port,dst_ip,src_ip,timestamp
+ESTABLISHED,1.5,4500,1200,15,TCP,443,50123,203.0.113.20,192.168.1.10,2026-12-23 10:00:00
