@@ -19,7 +19,7 @@
 
 Covered fundamental networking concepts through a series of knowledge-check exercises.
 
-Topics included:
+**Topics included:**
 - IP addressing and subnet identification
 - Subnet masks and CIDR notation
 - Basic network communication
@@ -31,13 +31,13 @@ I analysed a series of network connections shown below:
 
 ![Network Activity 1](evidence/01-network-activity-1.png)
 
-Analysis:
+**Analysis:**
 - DNS query over port 53 and HTTPS connections over port 443 appear normal.
 - Repeated HTTPS connections can be legitimate behaviour.
 - Connection to port 4444 may be suspicious.
 - Packet capture analysis and endpoint log analysis are needed before a final verdict can be made.
 
-Key Takeaway:
+**Key Takeaway:**
 
 It is important to correlate evidence from various sources before coming to conclusions during investigations
 
@@ -46,15 +46,15 @@ I wrote a simple Python program to analyse a network log shown below:
 
 ![Network log](evidence/02-initial-observation.png)
 
-Observations:
+**Observations:**
 - Each entry in the network log is stored in a separate dictionary
 - Source and destination IP addresses and destination ports are provided in the log
 
-My Plan:
+**My Plan:**
 - Use a dictionary to count source IP addresses and identify large amounts of outbound connections
 - Use a dictionary to count destination ports and identify repeated ports
 
-Solution:
+**Solution:**
 
 ![Solution-1](evidence/03-solution-1.png)
 
@@ -68,7 +68,7 @@ Then, I wrote another function generate_report(src_IPs, dst_ports) that takes in
 
 Terminal output shows a source IP address was successfully flagged for high volumes of outbound connections. Two destination ports were also identified as appearing repeatedly . However, the current implementation only performs very basic analysis on the input log and is unable to identify attacks on its own. A more advanced intrusion detection system would be needed in order to achieve this goal.
 
-Key Takeaway:
+**Key Takeaway:**
 
 Repeated connections from a source IP address or to a destination port could be suspicious. However, more evidence, including the timeframe, connection frequency, transmission content and endpoint analysis is needed to make a proper verdict. It is important for different log sources to work together in order to provide accurate and usable evidence for investigations.
 
@@ -77,23 +77,23 @@ I analysed a series of network connections shown below:
 
 ![Network Activity 2](evidence/06-network-activity-2.png)
 
-Analysis:
+**Analysis:**
 - DNS query and HTTPS connections over port 443 appear normal.
 - Connection to port 4444 may be suspicious.
 
-Hypothesis:
+**Hypothesis:**
 
 A web page may have downloaded malware onto the victim's workstation, which subsequently initiated a connection to port 4444 for potential command-and-control (C2) communication.
 
-Alternate possibilities:
+**Alternate possibilities:**
 - A legitimate application may be using port 4444
 - An authorised internal testing tool could be being used
 
-Possible actions to be taken:
+**Possible actions to be taken:**
 
 Analyse packet captures, process/file creation logs, firewall logs and destination IP reputation. If the activity is confirmed to be malicious, the destination IP should be blocked and the affected workstation should be quarantined. Preserve relevant evidence. Then, remove malicious files/processes from the machine. Finally, conduct recovery if necessary.
 
-Key Takeaway:
+**Key Takeaway:**
 
 Different events can be connected or isolated from each other. Further investigation is required to tell the difference. Correlation with various log sources is often needed during investigations.
 

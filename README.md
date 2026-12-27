@@ -17,19 +17,27 @@ I am a student developing my skills and knowledge in cybersecurity through pract
 - TryHackMe SEC1
 - TryHackMe SAL1
 
-## Weekly Cybersecurity Challenges
-
-| Challenge | Domain | Status |
-|---|---|---|
-| Week 01 | [Security Analysis](weekly-challenges/week-01/README.md) | Completed |
-| Week 02 | [Networking Fundamentals and Network Security](weekly-challenges/week-02/README.md) | Completed |
-| Week 03 | To be updated | Upcoming |
-
-See the [Weekly Challenges](weekly-challenges/) folder for my technical write-ups.
-
 ## Cybersecurity Projects
 
-Projects and security tools will be added as I develop them.
+Independent projects focused on applying cybersecurity
+concepts and developing practical security tools.
+
+| Project | Description | Status |
+|---|---|---|
+| [Network Intrusion Detection System](projects/network-intrusion-detection-system/docs/phase_1_architecture.md) | Analyses network logs to detect suspicious activity and generate security alerts and reports | In Progress |
+
+See the [Projects](projects/) folder for source code and technical documentation
+
+## Weekly Cybersecurity Challenges
+
+| Week | Challenge | Domain | Status |
+|---|---|---|---|
+| Week 01 | [Security Analysis](weekly-challenges/week-01/README.md) | Defensive Security | Completed |
+| Week 02 | [Networking Fundamentals and Network Security](weekly-challenges/week-02/README.md) | Networking | Completed |
+| Week 03 | [Hashing and File Integrity](weekly-challenges/week-03/README.md) | Cryptography |Completed |
+| Week 04 | To be updated | To be updated | Upcoming |
+
+See the [Weekly Challenges](weekly-challenges/) folder for my technical write-ups.
 
 ## My Learning Philosophy
 
