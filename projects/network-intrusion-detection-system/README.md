@@ -19,6 +19,8 @@ The project explores concepts including:
 - Modular software architecture.
 - Detection evidence and alert reporting.
 
+**Current milestone:** Phase 2.5 complete — Phase 3 (Alert Correlation) next.
+
 ## 2. Development Environment
 
 | Component | Version |
@@ -43,12 +45,19 @@ The system currently supports:
 - Evidence traceability through record identifiers.
 - Processing and detection statistics.
 - Human-readable reports.
+- Per-source statistical behavioural profiles and readiness tracking.
+- Event-driven sliding-window measurements across five behavioural metrics.
+- Online cumulative mean and population variance using Welford's algorithm.
+- Configurable anomaly thresholds, deviation directions and standard deviation floors.
+- IOC-aware baseline learning protection and anomaly rejection.
+- Structured behavioural anomaly evidence and magnitude-based alert severity.
+- Metric-level diagnostics and independent behavioural execution reporting.
 
-### Supported Detection Rules
+### Supported Static Detection Rules
 
 | Rule ID | Detection approach | Severity | Default enabled |
 |---|---|---|---|
-| UNUSUAL_DST_PORT | Static policy comparison | LOW | Yes |
+| UNUSUAL_DST_PORT | Static policy comparison | LOW | Yes (Phase 1 default) |
 | HIGH_CONNECTION_FREQUENCY | Behavioural threshold | MEDIUM | No |
 | DESTINATION_DIVERSITY | Behavioural threshold | MEDIUM | No |
 | KNOWN_MALICIOUS_IP | Configured indicator matching | HIGH | No |
@@ -59,7 +68,7 @@ Alert severity represents configured detection priority rather than independentl
 
 The architecture separates ingestion, validation, configuration, detection, reporting and application orchestration.
 
-### Production Components
+### Foundation Components
 
 | Component | Responsibility |
 |---|---|
@@ -78,6 +87,21 @@ The architecture separates ingestion, validation, configuration, detection, repo
 | `rules/destination_diversity.py` | Destination diversity detection |
 | `rules/known_malicious_ip.py` | Configured IP indicator matching |
 
+### Behavioural Components
+
+| Component | Responsibility |
+|---|---|
+| `StatisticalSummary` | Online cumulative statistics |
+| `BehaviouralProfile` | Per-source learned metric summaries |
+| `BehaviouralWindow` | Active connection entries and aggregate measurements |
+| `BehaviouralMeasurementGenerator` | Generate observations from chronological connections |
+| `AnomalyEvaluator` | Evaluate metrics against the existing profile |
+| `BaselineManager` | Readiness, evaluation and protected learning |
+| `BehaviouralAlertGenerator` | Convert anomaly evidence into alerts |
+| `ioc_context_builder.py` | Extract IOC evidence and determine execution context |
+| `behavioural_alert_executor.py` | Behavioural alert generation and failure isolation |
+| `behavioural_reporter.py` | Behavioural statistics, diagnostics and reporting |
+
 ### Application Processing Lifecycle
 
 1. Retrieve and validate application configuration.
@@ -93,7 +117,13 @@ The architecture separates ingestion, validation, configuration, detection, repo
 11. Execute successfully initialised detection rules.
 12. Combine initialisation and execution failures.
 13. Construct the detection result.
-14. Generate and display detection statistics.
+14. Derive IOC execution context and matched record identifiers from static detection results.
+15. Generate behavioural observations and evaluate them against existing profiles when ready.
+16. Apply learning protection and update profiles only for accepted observations.
+17. Capture anomaly evidence and generate behavioural alerts.
+18. Generate and display independent static and behavioural detection reports.
+
+Behavioural components are initialised separately from static rules. Static detection precedes behavioural execution so that IOC evidence can inform learning. Correlation is not yet implemented.
 
 ## 5. Shared Data Contracts
 
@@ -104,7 +134,17 @@ The architecture separates ingestion, validation, configuration, detection, repo
 | `Record` | Traceable processing unit |
 | `Alert` | Detection output |
 | `RuleFailure` | Rule failure information |
-| `DetectionResult` | Aggregated detection outcome |
+| `DetectionResult` | Aggregated static detection outcome |
+| `BehaviouralObservation` | Per-source window measurements |
+| `IOCContext` | IOC execution status and window contamination |
+| `MetricAnomalyResult` | Structured metric evaluation, including effective standard deviation |
+| `AnomalyEvaluationResult` | Combined metric evaluations for an observation |
+| `ObservationProcessingResult` | Readiness, evaluation and learning outcome |
+| `BehaviouralAnomalyEvidence` | Anomaly evaluation and contributing record snapshot |
+| `BehaviouralAlert` | Alert with structured evaluation and anomaly magnitude |
+| `BehaviouralExecutionResult` | Behavioural processing outcome and evidence |
+| `BehaviouralAlertExecutionResult` | Behavioural alert generation outcome |
+| `BehaviouralDetectionFailure` | Behavioural failure stage and exception details |
 
 Alerts reference contributing records through record identifiers rather than embedding complete Record objects.
 
@@ -119,10 +159,10 @@ The existing detection architecture operates according to the following expectat
 - Detection rules observe records without intentionally modifying them.
 - Rules return lists of Alert objects.
 - Rules leave alert identifiers unassigned.
-- The detection engine assigns sequential alert identifiers.
+- The static engine assigns `ALERT-0001` style identifiers; the behavioural alert executor assigns `BEH-0001` style identifiers within a run.
 - Alert evidence references contributing record identifiers.
-- The `first_seen` field represents the earliest contributing observation.
-- Existing behavioural observation state is local to each detection invocation.
+- The `first_seen` field represents the earliest contributing record, not necessarily the onset of suspicious activity.
+- Static rule window state is local to each detection invocation; learned profiles are in-memory and reconstructed on each application run.
 
 The normalisation stage intentionally modifies eligible connection IP fields in place while preserving record identity and other connection fields.
 
@@ -136,7 +176,7 @@ From the NIDS project root, execute:
 python main.py
 ```
 
-The application reads the configured CSV dataset and displays processing and detection reports.
+The application reads the configured CSV dataset and displays processing, static detection and behavioural detection reports. Relative dataset paths are resolved from the working directory.
 
 ### Configuration Architecture
 
@@ -159,8 +199,13 @@ Configurable settings include:
 - Alert cooldown durations.
 - Configured IP indicators.
 - Individual alert detail visibility.
+- Behavioural detection enablement and measurement window duration.
+- Minimum accepted observations for baseline readiness.
+- IOC learning policy.
+- Per-metric Z-score, relative and absolute deviation thresholds, directions and standard deviation floors.
+- HIGH behavioural severity magnitude boundary.
 
-The default configuration enables only `UNUSUAL_DST_PORT`.
+The original Phase 1 default enabled only `UNUSUAL_DST_PORT`. Phase 2.5 experiments explicitly enabled all four static rules and behavioural detection. Experimental settings should not be confused with dataclass defaults.
 
 Configuration is currently managed through Python code rather than an external configuration interface.
 
@@ -240,6 +285,38 @@ Source and destination matches generate independent alerts.
 
 Configured indicator membership is a detection signal rather than independent proof of malicious activity. The system does not currently retrieve or maintain external threat intelligence feeds.
 
+### 7.5 Learned Behavioural Detection
+
+Behavioural detection is a separate component rather than a fifth static rule. Each eligible connection updates an inclusive, per-source measurement window. The window produces five metrics: connection count, distinct destination count, bytes sent, bytes received and packet count. Active windows retain contributing record IDs and IOC match information.
+
+Each source has a cumulative profile with online count, mean, population variance, standard deviation, minimum and maximum for each metric. Profiles are `UNINITIALISED`, `LEARNING` or `READY` according to the number of accepted observations. Evaluation uses the prior baseline, before learning from the current observation.
+
+| Condition | Deviation method |
+|---|---|
+| Actual standard deviation > 0 | Z-score using `max(actual_sd, configured_floor)` |
+| Standard deviation = 0 and mean > 0 | Relative deviation: `(observed - mean) / mean` |
+| Standard deviation = 0 and mean = 0 | Absolute deviation: `observed - mean` |
+
+Thresholds are inclusive and support upper, lower or two-sided evaluation. The standard deviation floor is configurable per metric, permits zero and does not modify stored statistics or change the zero-variance fallback. Both actual and effective standard deviations are retained in evaluation results (effective SD is absent for non-Z-score methods).
+
+An observation is anomalous if any metric is anomalous. Anomalous observations are excluded from learning, as are observations rejected by IOC protection. Rejected observations still contribute to the active measurement window until expiry.
+
+### 7.6 IOC Learning Protection
+
+A successful IOC rule supplies matched record identifiers. Any match in an active measurement window prevents that observation from updating its profile. Other static rule findings do not automatically prevent learning.
+
+| IOC execution status | FAIL_OPEN | FAIL_CLOSED | CONFIGURATION_AWARE |
+|---|---|---|---|
+| SUCCESSFUL | Reject contaminated windows | Reject contaminated windows | Reject contaminated windows |
+| FAILED | Permit learning subject to anomaly checks | Reject | Reject |
+| DISABLED | Permit learning subject to anomaly checks | Reject | Permit learning subject to anomaly checks |
+
+IOC screening and anomaly evaluation remain independent. Accepted observations without successful IOC execution are counted as unprotected learning. No IOC match does not establish that traffic is benign.
+
+### 7.7 Behavioural Alert Generation
+
+For anomalous observations, the executor captures contributing record IDs and the earliest window timestamp. The alert generator calculates the maximum absolute deviation divided by its configured threshold across anomalous metrics. This magnitude determines MEDIUM or HIGH severity using a configurable boundary (default 2.0). It is a heuristic priority measure, not a probability of maliciousness or a calibrated confidence score.
+
 ## 8. Failure Isolation and Reporting
 
 Application-level configuration errors involving invalid configuration objects or unsupported enabled rule identifiers are fatal.
@@ -272,6 +349,14 @@ Rule coverage distinguishes supported, enabled, disabled, successful and failed 
 
 Detection reporting includes alert counts, severity distributions, per-rule statistics, unique affected records, individual alert evidence and rule failure information.
 
+### Behavioural Execution and Diagnostics
+
+Behavioural initialisation, observation processing and alert generation have separate failure boundaries. Processing or alert generation can return partial results if a failure occurs after successful work. Alert generation is skipped if behavioural detection fails completely; disabled detection is reported separately. Rejected learning is not an execution failure.
+
+The behavioural report includes observation coverage, baseline readiness, accepted and rejected learning, rejection reasons, anomaly evaluation, severity distribution, unique contributing records and failures. Metric diagnostics count normal and anomalous evaluations by metric and deviation method using all evaluated observations, not only alerts. Anomaly percentages use evaluated observations as the denominator; unavailable denominators are displayed as N/A.
+
+The three existing reports remain independent. Report-level visibility and a correlation report are proposed future enhancements; individual alert detail visibility is already configurable.
+
 ## 9. State Management
 
 | State | Lifetime |
@@ -280,11 +365,12 @@ Detection reporting includes alert counts, severity distributions, per-rule stat
 | Alert ID counter | Engine instance |
 | Rule configuration | Rule instance |
 | Alerts and failures | Detection invocation |
-| Behavioural sliding windows | Detection invocation |
+| Static rule sliding windows | Detection invocation |
+| Behavioural measurement windows | Measurement generator instance |
+| Learned behavioural profiles | Baseline manager instance / application run |
+| Behavioural observation results and anomaly evidence | Behavioural execution result |
 
-The current behavioural rules maintain temporary observation histories during detection.
-
-These histories do not constitute persistent behavioural profiles. Historical learning across detection invocations is not currently implemented.
+Learned profiles and active windows are held in memory. Restarting the offline application reconstructs profiles from the configured dataset. Persistence, exponential weighting, rolling statistical baselines and selective analyst-authorised resets are not implemented.
 
 ## 10. Computational Characteristics
 
@@ -306,6 +392,8 @@ Known Malicious IP initialisation requires approximately O(m) time.
 Chronological sorting has a worst-case time complexity of O(n log n).
 
 The behavioural rules maintain per-source observation state. Inactive source histories may remain allocated during detection, while overlapping evidence windows may increase output costs.
+
+Behavioural measurement and cumulative statistical updates take amortised O(n) time for a fixed number of metrics, excluding evidence snapshots and reporting. Capturing contributing records adds O(E) time and storage. Profiles require O(S) storage for S observed sources, active windows retain connection entries, and retained observation results require O(n) storage.
 
 These estimates assume average constant-time hash table operations and represent theoretical computational characteristics rather than measured benchmark results.
 
@@ -364,15 +452,58 @@ These demonstrations establish agreement with configured detection policies on a
 
 They do not establish real-world detection accuracy, precision, recall, operational throughput or deployment readiness.
 
+### Phase 2 and 2.5 Behavioural Experiments
+
+Small controlled datasets (`behavioural_experiment_v1.csv` and `ioc_window_experiment_v1.csv`) were used to investigate readiness, anomaly magnitude, learning rejection, IOC policy differences and inclusive window expiry.
+
+The integrated synthetic dataset `network_traffic_v2.csv` contains 5,000 records from 18 source IPs. Its companion `ground_truth_v2.csv` annotates 18 records across eight controlled scenarios. The annotations are not exhaustive labels for the background traffic.
+
+| Measurement | Initial integrated run | Calibrated run |
+|---|---:|---:|
+| Eligible / processed records | 5,000 | 5,000 |
+| Ready / observed sources | 16 / 18 | 16 / 18 |
+| Evaluated observations | 4,480 | 4,480 |
+| Accepted learning | 4,749 | 4,808 |
+| Rejected learning | 251 | 192 |
+| Unprotected learning | 0 | 0 |
+| Behavioural alerts | 250 | 191 |
+| HIGH behavioural alerts | 248 | 13 |
+| MEDIUM behavioural alerts | 2 | 178 |
+| Anomaly percentage | 5.58% | 4.26% |
+| Unique behavioural contributing records | 479 | 367 |
+| Static alerts | 6 | 6 |
+| Unique static affected records | 13 | 13 |
+
+All four static rules and both behavioural execution stages completed successfully. The calibrated run contained 4,922 valid and 78 warning records, with no invalid records or parser failures.
+
+Threshold experiments were followed by standard deviation flooring. Compared with the immediately preceding run, flooring reduced behavioural alerts from 243 to 191 and HIGH alerts from 193 to 13. The final metric diagnostics were:
+
+| Metric | Anomalous evaluations | Percentage of 4,480 evaluations |
+|---|---:|---:|
+| Connection count | 10 | 0.22% |
+| Destination count | 5 | 0.11% |
+| Bytes sent | 122 | 2.72% |
+| Bytes received | 132 | 2.95% |
+| Packet count | 69 | 1.54% |
+
+Metric anomaly counts overlap and must not be added to calculate anomalous observations.
+
+The detailed calibrated report supports scenario-level coverage of all eight injected scenarios across static and behavioural detection. All 13 HIGH behavioural alerts were associated with the controlled source. These findings do not establish record-level recall, false-positive rates or generalisation. The 197 independent alerts are not necessarily 197 distinct events; combined unique affected records require a union of evidence IDs.
+
+The experimental calibration is provisional. Static thresholds were retained, and further tuning against the same dataset was deferred to avoid overfitting.
+
 ## 12. Current Limitations
 
 ### Detection Limitations
 
 - Offline batch processing rather than live network monitoring.
-- Static behavioural thresholds rather than learned expectations.
+- Static rules use fixed thresholds; learned behavioural detection covers only five window metrics.
+- Cumulative learning can adapt slowly; persistent anomaly rejection can cause baseline lock-in.
+- Initial learning periods lack baseline-aware anomaly evaluation.
+- Event-driven measurements do not independently detect inactivity.
 - No persistent historical behavioural profiles.
 - Independent alerts without correlation.
-- Fixed rule-level severity.
+- Fixed static rule severity and heuristic behavioural magnitude-based severity.
 - No detection confidence or contextual risk assessment.
 - No external threat intelligence lifecycle management.
 - No automated prevention.
@@ -384,7 +515,7 @@ They do not establish real-world detection accuracy, precision, recall, operatio
 - Application-level configuration validation is incomplete.
 - Shared data models are mutable.
 - Severity and status values use unrestricted strings.
-- Alert measurements are primarily represented through human-readable messages.
+- Static alert measurements are primarily represented through human-readable messages; behavioural evaluations retain structured metric results.
 - Rule output validation and failure isolation are incomplete.
 - Record integrity checking primarily relies on identifiers and counts.
 - Inactive source histories may remain allocated during detection.
@@ -401,24 +532,24 @@ The project is an educational prototype rather than a production-ready security 
 
 The following areas represent potential future learning and development opportunities rather than mandatory requirements.
 
-### Phase 2 — Behavioural Baselines
+### Completed Phases
 
-- Historical behavioural profiles.
-- Learning expected network behaviour.
-- Baseline-aware detection policies.
-- Structured behavioural measurements.
-- Evaluation of baseline-aware detection effectiveness.
+- Phase 1 — Detection Foundation.
+- Phase 2 — Behavioural Baselines and Protected Learning.
+- Phase 2.5 — Integrated Experimentation and Calibration.
 
-Separating behavioural profiling from alert generation is a potential architectural direction.
+### Deferred Behavioural Enhancements
 
-The existing static detection rules provide a foundation for comparing threshold-based detection with baseline-aware approaches.
+Rolling or exponentially weighted learning, persistent profiles and analyst-authorised selective resets remain future options. Static detection and IOC protection should remain operational during any future relearning period.
 
-### Phase 3 — Detection Correlation
+### Phase 3 — Alert Correlation (Next)
 
 - Relationships between independent alerts.
 - Alert correlation and aggregation.
 - Context-sensitive severity assessment.
-- Detection confidence and risk assessment.
+- Investigation of meaningful numerical scoring, confidence and risk assessment.
+- Combined evidence accounting while preserving original alerts.
+- A separate correlation report and potential configurable report visibility.
 
 ### Phase 4 — Testing and Refinement
 
@@ -458,6 +589,16 @@ The Phase 1 implementation is preserved through the Git milestone:
 `nids-phase-1`
 
 The original Phase 1 architecture reference, development baseline and outstanding-work register are preserved in this revision.
+
+### Phase 2 — Behavioural Baselines
+
+Implemented per-source cumulative statistical profiles, readiness-aware anomaly evaluation, IOC learning policies, sliding-window measurements, structured evidence, independent alert generation and behavioural reporting. Practical experiments demonstrated learning protection and configurable severity behaviour.
+
+### Phase 2.5 — Integrated Experimentation and Calibration
+
+Introduced the 5,000-record synthetic experiment, metric diagnostics, per-metric standard deviation flooring and effective standard deviation traceability. Investigated baseline adaptability and static calibration, retaining cumulative learning and existing static settings. The phase concluded with integrated scenario-level evaluation and conceptual preparation for alert correlation.
+
+These milestones are educational development milestones, not claims of production readiness or exhaustive verification. No new Git milestone is asserted here.
 
 ## 15. Development Philosophy
 

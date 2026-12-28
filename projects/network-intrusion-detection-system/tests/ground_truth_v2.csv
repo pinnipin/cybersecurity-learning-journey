@@ -1,0 +1,19 @@
+record_id,timestamp,source_ip,destination_ip,scenario,qualification
+network_traffic_v2:4569,2026-01-15 20:50:00,192.168.1.10,198.51.100.10,outbound_volume,Synthetic labelled measurement; actual classification depends on learned baseline and configuration
+network_traffic_v2:4579,2026-01-15 20:53:20,192.168.1.10,198.51.100.10,inbound_volume,Synthetic labelled measurement; actual classification depends on learned baseline and configuration
+network_traffic_v2:4592,2026-01-15 20:56:40,192.168.1.10,198.51.100.10,packet_volume,Synthetic labelled measurement; actual classification depends on learned baseline and configuration
+network_traffic_v2:4599,2026-01-15 21:00:00,192.168.1.10,198.51.100.10,uncommon_port,Synthetic labelled measurement; actual classification depends on learned baseline and configuration
+network_traffic_v2:4605,2026-01-15 21:03:20,192.168.1.10,203.0.113.99,simulated_ioc,Synthetic labelled measurement; actual classification depends on learned baseline and configuration
+network_traffic_v2:4613,2026-01-15 21:06:40,192.168.1.10,198.51.100.10,overlapping_findings,Synthetic labelled measurement; actual classification depends on learned baseline and configuration
+network_traffic_v2:4619,2026-01-15 21:10:00,192.168.1.10,198.51.100.10,connection_frequency,Controlled group of ordinary connections
+network_traffic_v2:4620,2026-01-15 21:10:01,192.168.1.10,198.51.100.10,connection_frequency,Controlled group of ordinary connections
+network_traffic_v2:4621,2026-01-15 21:10:02,192.168.1.10,198.51.100.10,connection_frequency,Controlled group of ordinary connections
+network_traffic_v2:4622,2026-01-15 21:10:03,192.168.1.10,198.51.100.10,connection_frequency,Controlled group of ordinary connections
+network_traffic_v2:4623,2026-01-15 21:10:04,192.168.1.10,198.51.100.10,connection_frequency,Controlled group of ordinary connections
+network_traffic_v2:4624,2026-01-15 21:10:05,192.168.1.10,198.51.100.10,connection_frequency,Controlled group of ordinary connections
+network_traffic_v2:4634,2026-01-15 21:13:20,192.168.1.10,198.51.100.30,destination_diversity,Controlled group with distinct documentation addresses
+network_traffic_v2:4635,2026-01-15 21:13:21,192.168.1.10,198.51.100.31,destination_diversity,Controlled group with distinct documentation addresses
+network_traffic_v2:4636,2026-01-15 21:13:22,192.168.1.10,198.51.100.32,destination_diversity,Controlled group with distinct documentation addresses
+network_traffic_v2:4637,2026-01-15 21:13:23,192.168.1.10,198.51.100.33,destination_diversity,Controlled group with distinct documentation addresses
+network_traffic_v2:4638,2026-01-15 21:13:24,192.168.1.10,198.51.100.34,destination_diversity,Controlled group with distinct documentation addresses
+network_traffic_v2:4639,2026-01-15 21:13:25,192.168.1.10,198.51.100.35,destination_diversity,Controlled group with distinct documentation addresses

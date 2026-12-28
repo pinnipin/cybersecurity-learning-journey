@@ -11,6 +11,10 @@ from rules.known_malicious_ip import KnownMaliciousIPRule
 from detection_engine import DetectionEngine
 from detection_reporter import generate_detection_statistics, format_detection_report
 from normaliser import normalise_ip_addresses
+from behavioural_initialiser import initialise_behavioural_detection
+from behavioural_executor import execute_behavioural_detection
+from behavioural_alert_executor import execute_behavioural_alert_generation
+from behavioural_reporter import generate_behavioural_statistics, format_behavioural_report
 
 RECOGNISED_RULES = {"UNUSUAL_DST_PORT", "HIGH_CONNECTION_FREQUENCY", "DESTINATION_DIVERSITY", "KNOWN_MALICIOUS_IP"}
 
@@ -88,6 +92,7 @@ def initialise_rules(config: NIDSConfig) -> tuple[list[DetectionRule], list[Rule
 def main():
     config = get_default_config()
     rules, failures = initialise_rules(config)
+    behavioural_initialisation_result = initialise_behavioural_detection(config=config.behavioural_detection)
     file_path = config.data_file_path
     if len(rules) > 0:
         engine = DetectionEngine(rules)
@@ -124,8 +129,13 @@ def main():
     failures.extend(execution_failures)
     result = DetectionResult(alerts, failures, len(eligible), RECOGNISED_RULES.copy(), config.enabled_rules.copy())
     detection_stats = generate_detection_statistics(result)
-    detection_report = format_detection_report(detection_stats, result, config.show_alert_details)
+    behavioural_execution_result = execute_behavioural_detection(records=eligible, detection_result=result, initialisation_result=behavioural_initialisation_result)
+    behavioural_alert_execution_result = execute_behavioural_alert_generation(execution_result=behavioural_execution_result, initialisation_result=behavioural_initialisation_result)
+    behavioural_stats = generate_behavioural_statistics(execution_result=behavioural_execution_result, alert_execution_result=behavioural_alert_execution_result)
+    detection_report = format_detection_report(statistics=detection_stats, result=result, show_alert_details=config.show_alert_details)
+    behavioural_report = format_behavioural_report(stats=behavioural_stats, execution_result=behavioural_execution_result, alert_execution_result=behavioural_alert_execution_result, show_alert_details=config.show_alert_details)
     print(detection_report)
+    print(behavioural_report)
 
 if __name__ == "__main__":
     main()
