@@ -1,5 +1,25 @@
 # Network Intrusion Detection System (NIDS)
 
+## Table of Contents
+
+1. [Project Overview](#1-project-overview)
+2. [Development Environment](#2-development-environment)
+3. [Current Capabilities](#3-current-capabilities)
+4. [System Architecture](#4-system-architecture)
+5. [Shared Data Contracts](#5-shared-data-contracts)
+6. [Configuration and Usage](#6-configuration-and-usage)
+7. [Detection Methodology](#7-detection-methodology)
+8. [Failure Isolation and Reporting](#8-failure-isolation-and-reporting)
+9. [State Management](#9-state-management)
+10. [Computational Characteristics](#10-computational-characteristics)
+11. [Dataset and Example Results](#11-dataset-and-example-results)
+12. [Current Limitations](#12-current-limitations)
+13. [Development Direction](#13-development-direction)
+14. [Development History](#14-development-history)
+15. [Development Philosophy](#15-development-philosophy)
+
+---
+
 ## 1. Project Overview
 
 This project is a Python-based Network Intrusion Detection System prototype developed as a personal cybersecurity and programming learning project.
