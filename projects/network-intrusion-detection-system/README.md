@@ -88,6 +88,39 @@ Alert severity represents configured detection priority rather than independentl
 
 The architecture separates ingestion, validation, configuration, detection, reporting and application orchestration.
 
+### High-Level Architecture
+
+The NIDS separates data preparation, static detection, behavioural detection and reporting into independent components coordinated by the application orchestrator.
+
+```mermaid
+flowchart TD
+    CONFIG["Application Configuration"] --> MAIN["Application Orchestrator"]
+
+    CSV[("Network Traffic CSV")] --> INGEST["Parsing and Validation"]
+    MAIN --> INGEST
+
+    INGEST --> PREP["Normalisation and Chronological Sorting"]
+    INGEST --> PR["Processing Report"]
+
+    PREP --> STATIC["Static Detection Engine"]
+    PREP --> BEH["Behavioural Detection"]
+
+    STATIC --> IOC["IOC Evidence and Execution Context"]
+    IOC --> BEH
+
+    STATIC --> SA["Static Alerts"]
+    BEH --> BA["Behavioural Alerts"]
+
+    SA --> SR["Static Detection Report"]
+    BA --> BR["Behavioural Detection Report"]
+    BEH --> BR
+```
+
+Static detection precedes behavioural execution so that IOC evidence can inform baseline learning protection. Both detection components retain independent execution results and reporting responsibilities.
+
+Alert correlation will be introduced as a separate architectural layer in Phase 3.
+
+
 ### Foundation Components
 
 | Component | Responsibility |
@@ -124,24 +157,57 @@ The architecture separates ingestion, validation, configuration, detection, repo
 
 ### Application Processing Lifecycle
 
-1. Retrieve and validate application configuration.
-2. Initialise enabled detection rules independently.
-3. Construct the detection engine if at least one rule initialises successfully.
-4. Parse the input dataset.
-5. Validate and categorise parsed records.
-6. Verify categorisation integrity.
-7. Generate and display processing statistics.
-8. Select valid and warning records.
-9. Canonicalise eligible record IP addresses.
-10. Sort eligible records chronologically.
-11. Execute successfully initialised detection rules.
-12. Combine initialisation and execution failures.
-13. Construct the detection result.
-14. Derive IOC execution context and matched record identifiers from static detection results.
-15. Generate behavioural observations and evaluate them against existing profiles when ready.
-16. Apply learning protection and update profiles only for accepted observations.
-17. Capture anomaly evidence and generate behavioural alerts.
-18. Generate and display independent static and behavioural detection reports.
+The application follows a sequential processing lifecycle consisting of initialisation, data preparation, static detection, behavioural detection and reporting.
+
+```mermaid
+flowchart TD
+    START([Application Start]) --> CONFIG[Load Application Configuration]
+
+    subgraph INIT["1. Initialisation"]
+        CONFIG --> RULES[Initialise Enabled Static Rules]
+        RULES --> ENGINE[Construct Engine if Rules Available]
+        ENGINE --> BINIT[Initialise Behavioural Components]
+    end
+
+    subgraph DATA["2. Data Preparation"]
+        BINIT --> PARSE[Parse CSV Dataset]
+        PARSE --> VALIDATE[Validate and Categorise Records]
+        VALIDATE --> INTEGRITY[Verify Categorisation Integrity]
+        INTEGRITY --> PR[Display Processing Report]
+        PR --> ELIGIBLE[Select Valid and Warning Records]
+        ELIGIBLE --> NORMALISE[Canonicalise IP Addresses]
+        NORMALISE --> SORT[Sort Chronologically]
+    end
+
+    subgraph STATIC["3. Static Detection"]
+        SORT --> EXEC[Execute Available Static Rules]
+        EXEC --> FAILURES[Combine Rule Failures]
+        FAILURES --> RESULT[Construct Detection Result]
+    end
+
+    subgraph BEH["4. Behavioural Detection"]
+        RESULT --> IOC[Derive IOC Execution Context]
+        IOC --> MEASURE[Generate Behavioural Observations]
+        MEASURE --> EVAL[Evaluate Ready Baselines]
+        EVAL --> LEARN[Apply Protected Learning]
+        LEARN --> EVIDENCE[Retain Anomaly Evidence]
+        EVIDENCE --> ALERTS[Generate Behavioural Alerts]
+    end
+
+    subgraph REPORT["5. Reporting"]
+        ALERTS --> STATS[Generate Detection Statistics]
+        STATS --> REPORTS[Display Static and Behavioural Reports]
+    end
+
+    REPORTS --> END([Application End])
+```
+
+Behavioural components are initialised separately from static rules. Static detection precedes behavioural execution so that IOC evidence can inform learning.
+
+The diagram represents the normal enabled processing path. Disabled components, partial execution and recoverable failures are represented through structured execution results and handled according to the failure isolation architecture.
+
+Correlation is not yet implemented.
+
 
 Behavioural components are initialised separately from static rules. Static detection precedes behavioural execution so that IOC evidence can inform learning. Correlation is not yet implemented.
 
@@ -317,6 +383,38 @@ Each source has a cumulative profile with online count, mean, population varianc
 | Standard deviation = 0 and mean > 0 | Relative deviation: `(observed - mean) / mean` |
 | Standard deviation = 0 and mean = 0 | Absolute deviation: `observed - mean` |
 
+#### Metric Evaluation Flow
+
+```mermaid
+flowchart TD
+    START([Evaluate Metric]) --> SD{Actual SD > 0?}
+
+    SD -->|Yes| FLOOR["Effective SD = max(actual SD, configured floor)"]
+    FLOOR --> Z["Z-score"]
+
+    SD -->|No| MEAN{Baseline Mean > 0?}
+    MEAN -->|Yes| REL["Relative Deviation"]
+    MEAN -->|No| ABS["Absolute Deviation"]
+
+    Z --> THRESHOLD[Apply Method Threshold and Direction]
+    REL --> THRESHOLD
+    ABS --> THRESHOLD
+
+    THRESHOLD --> CHECK{Anomalous?}
+    CHECK -->|Yes| A[Anomalous Metric Result]
+    CHECK -->|No| N[Normal Metric Result]
+
+    A --> RESULT([Return MetricAnomalyResult])
+    N --> RESULT
+```
+
+Each of the five behavioural metrics is evaluated independently against its corresponding statistical summary.
+
+Standard deviation flooring applies only to Z-score calculations with positive actual standard deviations. It does not modify the learned statistical summaries.
+
+An observation is classified as anomalous if at least one of its metric evaluations is anomalous.
+
+
 Thresholds are inclusive and support upper, lower or two-sided evaluation. The standard deviation floor is configurable per metric, permits zero and does not modify stored statistics or change the zero-variance fallback. Both actual and effective standard deviations are retained in evaluation results (effective SD is absent for non-Z-score methods).
 
 An observation is anomalous if any metric is anomalous. Anomalous observations are excluded from learning, as are observations rejected by IOC protection. Rejected observations still contribute to the active measurement window until expiry.
@@ -389,6 +487,51 @@ The three existing reports remain independent. Report-level visibility and a cor
 | Behavioural measurement windows | Measurement generator instance |
 | Learned behavioural profiles | Baseline manager instance / application run |
 | Behavioural observation results and anomaly evidence | Behavioural execution result |
+
+### Behavioural Profile Lifecycle
+
+Each source IP maintains an independent behavioural profile whose readiness is determined by the number of accepted observations.
+
+```mermaid
+flowchart LR
+    START((Start)) --> U
+
+    U["UNINITIALISED<br/>No learned profile"]
+    L["LEARNING<br/>Below minimum count"]
+    R["READY<br/>Anomaly evaluation enabled"]
+
+    U -->|First accepted observation| L
+    L -->|Minimum count reached| R
+    U -->|Minimum count is 1| R
+
+    classDef initial fill:#64748b,color:#fff,stroke:#475569
+    classDef learning fill:#b45309,color:#fff,stroke:#92400e
+    classDef ready fill:#047857,color:#fff,stroke:#065f46
+
+    class U initial
+    class L learning
+    class R ready
+```
+
+#### Readiness States
+
+| State | Description |
+|---|---|
+| `UNINITIALISED` | No accepted observations or learned profile |
+| `LEARNING` | Profile exists but has not reached the minimum accepted observation count |
+| `READY` | Profile contains sufficient accepted observations for anomaly evaluation |
+
+#### State Transition Behaviour
+
+- Rejected observations do not advance baseline readiness or update statistical summaries.
+- A profile remains in `LEARNING` until the minimum accepted observation count is reached.
+- If the minimum observation count is 1, the first accepted observation transitions the source directly to `READY`.
+- Readiness is checked before learning from the current observation.
+- Once a profile becomes ready, it remains ready for the remainder of the application run.
+
+Baseline persistence, automatic resets and selective analyst-authorised resets are not currently implemented.
+
+
 
 Learned profiles and active windows are held in memory. Restarting the offline application reconstructs profiles from the configured dataset. Persistence, exponential weighting, rolling statistical baselines and selective analyst-authorised resets are not implemented.
 
