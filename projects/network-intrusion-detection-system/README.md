@@ -38,8 +38,9 @@ The project explores concepts including:
 - Algorithm design and computational complexity.
 - Modular software architecture.
 - Detection evidence and alert reporting.
+- Exact evidence membership correlation and investigation prioritisation.
 
-**Current milestone:** Phase 2.5 complete — Phase 3 (Alert Correlation) next.
+**Current milestone:** Phase 3 complete — Phase 4 (System Refinement and Analyst Usability) next.
 
 ## 2. Development Environment
 
@@ -72,6 +73,11 @@ The system currently supports:
 - IOC-aware baseline learning protection and anomaly rejection.
 - Structured behavioural anomaly evidence and magnitude-based alert severity.
 - Metric-level diagnostics and independent behavioural execution reporting.
+- Exact shared-record alert correlation using an inverted evidence index.
+- Overlapping correlated findings and independent finding preservation.
+- Configurable, bounded investigation priority scoring and maximum-member severity assessment.
+- Independent correlation and assessment failure handling.
+- Correlation statistics and priority-ordered finding reports.
 
 ### Supported Static Detection Rules
 
@@ -86,7 +92,7 @@ Alert severity represents configured detection priority rather than independentl
 
 ## 4. System Architecture
 
-The architecture separates ingestion, validation, configuration, detection, reporting and application orchestration.
+The architecture separates ingestion, validation, configuration, detection, correlation, finding assessment, reporting and application orchestration.
 
 ### High-Level Architecture
 
@@ -114,11 +120,18 @@ flowchart TD
     SA --> SR["Static Detection Report"]
     BA --> BR["Behavioural Detection Report"]
     BEH --> BR
+    SA --> COMBINE[Combine Available Alerts]
+    BA --> COMBINE
+    COMBINE --> CORR[Correlation Engine]
+    CORR --> FIND[Correlated and Independent Findings]
+    FIND --> ASSESS[Finding Prioritiser]
+    FIND --> CR[Correlation Report]
+    ASSESS --> CR
 ```
 
 Static detection precedes behavioural execution so that IOC evidence can inform baseline learning protection. Both detection components retain independent execution results and reporting responsibilities.
 
-Alert correlation will be introduced as a separate architectural layer in Phase 3.
+Alert correlation consumes successfully generated alerts from both detection layers. Finding construction is separate from assessment, allowing unassessed findings to remain available when prioritisation fails.
 
 
 ### Foundation Components
@@ -155,9 +168,20 @@ Alert correlation will be introduced as a separate architectural layer in Phase 
 | `behavioural_alert_executor.py` | Behavioural alert generation and failure isolation |
 | `behavioural_reporter.py` | Behavioural statistics, diagnostics and reporting |
 
+### Correlation Components
+
+| Component | Responsibility |
+|---|---|
+| `CorrelationEngine` | Index alert evidence and construct exact membership findings |
+| `FindingPrioritiser` | Determine categorical severity and normalised investigation priority |
+| `CorrelationInitialisationResult` | Track independent component initialisation outcomes |
+| `CorrelationExecutionResult` | Retain constructed findings and correlation outcome |
+| `FindingAssessmentExecutionResult` | Track assessment coverage and failures |
+| `correlation_reporter.py` | Generate aggregate statistics and ordered finding details |
+
 ### Application Processing Lifecycle
 
-The application follows a sequential processing lifecycle consisting of initialisation, data preparation, static detection, behavioural detection and reporting.
+The application follows a sequential processing lifecycle consisting of initialisation, data preparation, static detection, behavioural detection, correlation, assessment and reporting.
 
 ```mermaid
 flowchart TD
@@ -167,10 +191,11 @@ flowchart TD
         CONFIG --> RULES[Initialise Enabled Static Rules]
         RULES --> ENGINE[Construct Engine if Rules Available]
         ENGINE --> BINIT[Initialise Behavioural Components]
+        BINIT --> CINIT[Initialise Correlation and Prioritiser]
     end
 
     subgraph DATA["2. Data Preparation"]
-        BINIT --> PARSE[Parse CSV Dataset]
+        CINIT --> PARSE[Parse CSV Dataset]
         PARSE --> VALIDATE[Validate and Categorise Records]
         VALIDATE --> INTEGRITY[Verify Categorisation Integrity]
         INTEGRITY --> PR[Display Processing Report]
@@ -194,9 +219,16 @@ flowchart TD
         EVIDENCE --> ALERTS[Generate Behavioural Alerts]
     end
 
-    subgraph REPORT["5. Reporting"]
-        ALERTS --> STATS[Generate Detection Statistics]
-        STATS --> REPORTS[Display Static and Behavioural Reports]
+    subgraph CORRELATION["5. Correlation and Assessment"]
+        RESULT --> COMBINE[Combine Available Raw Alerts]
+        ALERTS --> COMBINE
+        COMBINE --> CORR[Construct Findings]
+        CORR --> ASSESS[Assess Findings]
+    end
+
+    subgraph REPORT["6. Reporting"]
+        ASSESS --> STATS[Generate Detection and Correlation Statistics]
+        STATS --> REPORTS[Display Static, Behavioural and Correlation Reports]
     end
 
     REPORTS --> END([Application End])
@@ -206,10 +238,7 @@ Behavioural components are initialised separately from static rules. Static dete
 
 The diagram represents the normal enabled processing path. Disabled components, partial execution and recoverable failures are represented through structured execution results and handled according to the failure isolation architecture.
 
-Correlation is not yet implemented.
-
-
-Behavioural components are initialised separately from static rules. Static detection precedes behavioural execution so that IOC evidence can inform learning. Correlation is not yet implemented.
+Correlation does not modify upstream detection or baseline learning. Assessment depends on successful finding construction, but finding construction does not depend on assessment.
 
 ## 5. Shared Data Contracts
 
@@ -231,6 +260,11 @@ Behavioural components are initialised separately from static rules. Static dete
 | `BehaviouralExecutionResult` | Behavioural processing outcome and evidence |
 | `BehaviouralAlertExecutionResult` | Behavioural alert generation outcome |
 | `BehaviouralDetectionFailure` | Behavioural failure stage and exception details |
+| `CorrelatedFinding` | Member alerts, grouping evidence, contributing evidence and optional assessment |
+| `CorrelationFailure` | Correlation or assessment failure, with optional finding ID |
+| `CorrelationInitialisationResult` | Independent engine and prioritiser initialisation statuses |
+| `CorrelationExecutionResult` | Findings, input alert count and execution outcome |
+| `FindingAssessmentExecutionResult` | Eligible, assessed and unassessed finding counts and failure |
 
 Alerts reference contributing records through record identifiers rather than embedding complete Record objects.
 
@@ -252,6 +286,18 @@ The existing detection architecture operates according to the following expectat
 
 The normalisation stage intentionally modifies eligible connection IP fields in place while preserving record identity and other connection fields.
 
+### Correlation Contracts
+
+- Raw alert identifiers must be unique within the combined input.
+- Findings retain original member alerts in alert ID order.
+- Grouping record IDs identify records with the same exact multi-alert membership.
+- Contributing record IDs are the union of all member alert evidence.
+- Independent findings contain one alert and no grouping records.
+- Every input alert is represented on successful correlation; an alert may appear in multiple findings.
+- Finding IDs use the `FIND-0001` format and are assigned deterministically within a correlation invocation.
+- Severity and priority are initially `None` and populated by successful assessment. `UNASSESSED` is a presentation label, not a severity.
+- `first_seen` is the earliest member alert timestamp.
+
 ## 6. Configuration and Usage
 
 ### Running the Application
@@ -262,7 +308,7 @@ From the NIDS project root, execute:
 python main.py
 ```
 
-The application reads the configured CSV dataset and displays processing, static detection and behavioural detection reports. Relative dataset paths are resolved from the working directory.
+The application reads the configured CSV dataset and displays processing, static detection, behavioural detection and correlation reports. Relative dataset paths are resolved from the working directory.
 
 ### Configuration Architecture
 
@@ -290,10 +336,36 @@ Configurable settings include:
 - IOC learning policy.
 - Per-metric Z-score, relative and absolute deviation thresholds, directions and standard deviation floors.
 - HIGH behavioural severity magnitude boundary.
+- Correlation enablement and individual finding detail visibility.
+- Finding priority severity weights, bonus limits, anomaly magnitude threshold and repetition decay factor.
 
 The original Phase 1 default enabled only `UNUSUAL_DST_PORT`. Phase 2.5 experiments explicitly enabled all four static rules and behavioural detection. Experimental settings should not be confused with dataclass defaults.
 
 Configuration is currently managed through Python code rather than an external configuration interface.
+
+### Correlation Configuration
+
+`NIDSConfig.correlation` contains a `CorrelationConfig` with an `enabled` flag (default `False`) and a nested `FindingPriorityConfig`. `show_finding_details` defaults to `False` and is independent of `show_alert_details`.
+
+| Priority setting | Default |
+|---|---:|
+| `severity_scores` | LOW: 20, MEDIUM: 40, HIGH: 60, CRITICAL: 80 |
+| `diversity_bonus_per_rule` | 5 |
+| `max_diversity_bonus` | 20 |
+| `ioc_presence_bonus` | 15 |
+| `anomaly_magnitude_threshold` | 5.0 |
+| `anomaly_magnitude_bonus` | 10 |
+| `max_repetition_bonus` | 5 |
+| `repetition_decay_factor` | 0.5 |
+
+For integrated experimentation, enable correlation in addition to the existing Phase 2.5 detection settings:
+
+```python
+config.correlation.enabled = True
+config.show_finding_details = True
+```
+
+Severity weights must be finite, non-negative and strictly increasing. Bonus settings must be finite and non-negative, the anomaly magnitude threshold must exceed 1, and the repetition decay factor must lie strictly between 0 and 1. The theoretical maximum raw score must be finite and positive. The prioritiser copies its configuration during initialisation.
 
 ## 7. Detection Methodology
 
@@ -412,9 +484,6 @@ Each of the five behavioural metrics is evaluated independently against its corr
 
 Standard deviation flooring applies only to Z-score calculations with positive actual standard deviations. It does not modify the learned statistical summaries.
 
-An observation is classified as anomalous if at least one of its metric evaluations is anomalous.
-
-
 Thresholds are inclusive and support upper, lower or two-sided evaluation. The standard deviation floor is configurable per metric, permits zero and does not modify stored statistics or change the zero-variance fallback. Both actual and effective standard deviations are retained in evaluation results (effective SD is absent for non-Z-score methods).
 
 An observation is anomalous if any metric is anomalous. Anomalous observations are excluded from learning, as are observations rejected by IOC protection. Rejected observations still contribute to the active measurement window until expiry.
@@ -434,6 +503,68 @@ IOC screening and anomaly evaluation remain independent. Accepted observations w
 ### 7.7 Behavioural Alert Generation
 
 For anomalous observations, the executor captures contributing record IDs and the earliest window timestamp. The alert generator calculates the maximum absolute deviation divided by its configured threshold across anomalous metrics. This magnitude determines MEDIUM or HIGH severity using a configurable boundary (default 2.0). It is a heuristic priority measure, not a probability of maliciousness or a calibrated confidence score.
+
+### 7.8 Exact Evidence Membership Correlation
+
+Correlation combines static and behavioural alerts without repeating detection or modifying the raw alerts. An inverted index maps each contributing record ID to the set of alert IDs referencing it. Records with identical multi-alert membership sets are consolidated into a single finding.
+
+```mermaid
+flowchart TD
+    A[Combined Raw Alerts] --> B[Build Alert Lookup]
+    B --> C[Build Record-to-Alert Inverted Index]
+    C --> D[Consolidate Identical Multi-alert Memberships]
+    D --> E[Construct Correlated Findings]
+    D --> F[Identify Non-participating Alerts]
+    F --> G[Construct Independent Findings]
+    E --> H[Return Findings]
+    G --> H
+```
+
+For example, if record R1 is referenced by alerts A and B, R2 by A, B and C, and R3 by C and D, the resulting memberships are `{A, B}`, `{A, B, C}` and `{C, D}`. The algorithm does not merge these into a single transitive group. An alert that participates in none of the multi-alert memberships receives an independent finding.
+
+Grouping records explain why a particular membership exists. Contributing records retain all evidence associated with its member alerts, including records not shared by every member. Exact membership avoids transitive chaining but can produce overlapping or subset findings. The number of findings can exceed the number of input alerts.
+
+### 7.9 Finding Assessment
+
+Categorical severity equals the highest member alert severity. Investigation priority is calculated separately using a configurable additive scoring model.
+
+| Contribution | Calculation |
+|---|---|
+| Base severity | Configured score for highest member severity |
+| Rule diversity | `min(max_diversity_bonus, diversity_bonus_per_rule * (distinct_rules - 1))` |
+| IOC presence | Fixed bonus if `KNOWN_MALICIOUS_IP` is present |
+| Anomaly magnitude | Fixed bonus if any behavioural member reaches the configured magnitude threshold |
+| Repetition | `max_repetition_bonus * (1 - repetition_decay_factor ** repetitions)` |
+
+Repetitions equal the member alert count minus the distinct rule count. The repetition bonus has diminishing returns and a shared limit across the entire finding. IOC and anomaly magnitude bonuses are each awarded at most once.
+
+The theoretical maximum raw score is the highest configured severity score plus all four maximum bonuses (130 with default weights). Linear normalisation is applied:
+
+```text
+priority_score = raw_score / maximum_raw_score * 100
+```
+
+The denominator is configuration-based rather than derived from observed findings. Scores are validated against the 0–100 range with a small floating-point tolerance and clamped only to correct boundary rounding. The finding retains the normalised score rather than the raw score or individual bonus contributions.
+
+```mermaid
+flowchart TD
+    F[Constructed Finding] --> S[Determine Highest Member Severity]
+    S --> B[Base Severity Score]
+    F --> D[Rule Diversity Bonus]
+    F --> I[IOC Presence Bonus]
+    F --> M[Anomaly Magnitude Bonus]
+    F --> R[Geometric Repetition Bonus]
+    B --> SUM[Raw Score]
+    D --> SUM
+    I --> SUM
+    M --> SUM
+    R --> SUM
+    SUM --> N[Linear Normalisation to 0–100]
+    N --> O[Store Severity and Investigation Priority]
+    S --> O
+```
+
+Priority is a heuristic ranking under the configured policy, not a probability of maliciousness or calibrated confidence. Distinct rules may use dependent evidence. A HIGH finding can outrank a CRITICAL finding without changing either categorical severity.
 
 ## 8. Failure Isolation and Reporting
 
@@ -473,7 +604,25 @@ Behavioural initialisation, observation processing and alert generation have sep
 
 The behavioural report includes observation coverage, baseline readiness, accepted and rejected learning, rejection reasons, anomaly evaluation, severity distribution, unique contributing records and failures. Metric diagnostics count normal and anomalous evaluations by metric and deviation method using all evaluated observations, not only alerts. Anomaly percentages use evaluated observations as the denominator; unavailable denominators are displayed as N/A.
 
-The three existing reports remain independent. Report-level visibility and a correlation report are proposed future enhancements; individual alert detail visibility is already configurable.
+### Correlation and Assessment Execution
+
+Correlation and assessment initialise separately. Available raw alerts are processed even if an upstream detector returns partial results. Correlation is all-or-nothing at its execution boundary; assessment is fail-fast and retains the successfully assessed prefix of findings.
+
+| Status | Correlation | Assessment |
+|---|---|---|
+| COMPLETED | Findings constructed, including an empty result | All eligible findings assessed with an available prioritiser |
+| PARTIAL | Not used | Failure after at least one successful assessment |
+| FAILED | Initialisation or execution failed | Prioritiser unavailable or first assessment failed |
+| DISABLED | Correlation disabled | Correlation disabled |
+| SKIPPED | Not used | Correlation failed |
+
+Failure stages include `INITIALISATION`, `CORRELATION_INITIALISATION`, `ASSESSMENT_INITIALISATION`, `CORRELATION` and `ASSESSMENT`. Assessment execution failures include the affected finding ID. Initialisation failures are reported once, rather than duplicated by downstream executors.
+
+The correlation report includes input and represented alert counts, unique correlated and independent alerts, total alert references, finding counts, assessment coverage, severity distribution, priority statistics and separate grouping and contributing record counts. Alert coverage and correlation participation use input alerts as the denominator; assessment coverage uses eligible findings. Unavailable priority statistics display N/A.
+
+Assessed findings are displayed in descending priority order, followed by unassessed findings in creation order. Member alert IDs, severities and rule IDs remain visible, together with grouping record IDs and contributing record counts. Original alert messages remain in the detection reports. Presentation sorting does not modify the original finding sequence.
+
+The four reports retain separate responsibilities. Individual alert and finding detail visibility is configurable; report-level visibility remains a future option.
 
 ## 9. State Management
 
@@ -487,6 +636,10 @@ The three existing reports remain independent. Report-level visibility and a cor
 | Behavioural measurement windows | Measurement generator instance |
 | Learned behavioural profiles | Baseline manager instance / application run |
 | Behavioural observation results and anomaly evidence | Behavioural execution result |
+| Alert lookup, inverted index and membership sets | Correlation invocation |
+| Finding ID counter | Correlation invocation |
+| Constructed findings and assessment fields | Correlation execution result / application run |
+| Priority configuration snapshot and maximum raw score | Prioritiser instance |
 
 ### Behavioural Profile Lifecycle
 
@@ -529,10 +682,6 @@ flowchart LR
 - Readiness is checked before learning from the current observation.
 - Once a profile becomes ready, it remains ready for the remainder of the application run.
 
-Baseline persistence, automatic resets and selective analyst-authorised resets are not currently implemented.
-
-
-
 Learned profiles and active windows are held in memory. Restarting the offline application reconstructs profiles from the configured dataset. Persistence, exponential weighting, rolling statistical baselines and selective analyst-authorised resets are not implemented.
 
 ## 10. Computational Characteristics
@@ -557,6 +706,10 @@ Chronological sorting has a worst-case time complexity of O(n log n).
 The behavioural rules maintain per-source observation state. Inactive source histories may remain allocated during detection, while overlapping evidence windows may increase output costs.
 
 Behavioural measurement and cumulative statistical updates take amortised O(n) time for a fixed number of metrics, excluding evidence snapshots and reporting. Capturing contributing records adds O(E) time and storage. Profiles require O(S) storage for S observed sources, active windows retain connection entries, and retained observation results require O(n) storage.
+
+Correlation indexing requires approximately O(A + E) time and storage for A input alerts and E raw alert-to-record evidence references. Consolidating membership sets also incurs hashing and membership materialisation costs proportional to the indexed references. Deterministic sorting adds costs dependent on the number and sizes of distinct memberships.
+
+Finding construction revisits member evidence to form contributing-record unions. If T is the total number of member alert references across findings and U is the sum of the member alerts' evidence lengths across those findings, construction and assessment incur output-dependent work (including O(U) evidence union work and O(T) member traversal, excluding sorting). Overlapping findings can make these quantities substantially larger than the raw input. Priority presentation sorting takes O(F log F) time for F findings; retained evidence and formatted output add further storage costs.
 
 These estimates assume average constant-time hash table operations and represent theoretical computational characteristics rather than measured benchmark results.
 
@@ -651,9 +804,36 @@ Threshold experiments were followed by standard deviation flooring. Compared wit
 
 Metric anomaly counts overlap and must not be added to calculate anomalous observations.
 
-The detailed calibrated report supports scenario-level coverage of all eight injected scenarios across static and behavioural detection. All 13 HIGH behavioural alerts were associated with the controlled source. These findings do not establish record-level recall, false-positive rates or generalisation. The 197 independent alerts are not necessarily 197 distinct events; combined unique affected records require a union of evidence IDs.
+The detailed calibrated report supports scenario-level coverage of all eight injected scenarios across static and behavioural detection. All 13 HIGH behavioural alerts were associated with the controlled source. These findings do not establish record-level recall, false-positive rates or generalisation. The 197 raw alerts are not necessarily 197 distinct events; combined unique affected records require a union of evidence IDs.
 
 The experimental calibration is provisional. Static thresholds were retained, and further tuning against the same dataset was deferred to avoid overfitting.
+
+### Phase 3 Integrated Correlation Experiments
+
+The calibrated Phase 2.5 dataset and detection settings were retained. Correlation consumed six static and 191 behavioural alerts. Enabling correlation did not change the observed upstream detection statistics.
+
+| Measurement | Default priority weights |
+|---|---:|
+| Input / represented alerts | 197 / 197 |
+| Alert coverage | 100.00% |
+| Total findings | 187 |
+| Correlated / independent findings | 14 / 173 |
+| Unique correlated alerts | 24 |
+| Correlation participation | 12.18% |
+| Total alert references | 221 |
+| Assessed findings | 187 |
+| Unique grouping records | 18 |
+| Unique contributing records | 369 |
+| CRITICAL / HIGH / MEDIUM / LOW findings | 0 / 12 / 174 / 1 |
+| Minimum / maximum / mean priority | 15.38 / 65.14 / 32.44 |
+
+FIND-0005 contained seven alerts from three distinct rules, two grouping records and six contributing records. Its HIGH severity yielded a base score of 60, diversity bonus of 10, anomaly magnitude bonus of 10 and repetition bonus of 4.6875. The resulting raw score of 84.6875 normalised to 65.14. No IOC bonus applied.
+
+Increasing the diversity bonus per additional rule from 5 to 10 increased its priority to 72.84, while memberships, evidence coverage and categorical severity remained unchanged. The theoretical maximum remained 130 because the diversity cap was unchanged.
+
+A deliberate invalid repetition decay factor of 1.5 caused `ASSESSMENT_INITIALISATION` to fail with `ValueError`. Correlation still completed with all 187 findings and 100% alert coverage. All findings remained available as unassessed, with priority statistics displayed as N/A. The valid default decay factor is 0.5.
+
+These experiments demonstrate integrated operation, scoring behaviour and initialisation failure isolation on synthetic data. Mid-assessment failure handling was reviewed statically rather than exercised through fault injection. The results do not establish correlation accuracy or production reliability.
 
 ## 12. Current Limitations
 
@@ -665,9 +845,11 @@ The experimental calibration is provisional. Static thresholds were retained, an
 - Initial learning periods lack baseline-aware anomaly evaluation.
 - Event-driven measurements do not independently detect inactivity.
 - No persistent historical behavioural profiles.
-- Independent alerts without correlation.
+- Exact membership correlation can produce overlapping and subset findings; related finding organisation and filtering are not yet implemented.
 - Fixed static rule severity and heuristic behavioural magnitude-based severity.
-- No detection confidence or contextual risk assessment.
+- Heuristic investigation priority without calibrated confidence or contextual risk assessment.
+- Rule diversity does not account for statistical dependence between detection signals.
+- Priority scores depend on configuration and do not retain individual scoring contributions.
 - No external threat intelligence lifecycle management.
 - No automated prevention.
 
@@ -700,28 +882,20 @@ The following areas represent potential future learning and development opportun
 - Phase 1 — Detection Foundation.
 - Phase 2 — Behavioural Baselines and Protected Learning.
 - Phase 2.5 — Integrated Experimentation and Calibration.
+- Phase 3 — Alert Correlation and Investigation Prioritisation.
 
 ### Deferred Behavioural Enhancements
 
 Rolling or exponentially weighted learning, persistent profiles and analyst-authorised selective resets remain future options. Static detection and IOC protection should remain operational during any future relearning period.
 
-### Phase 3 — Alert Correlation (Next)
+### Phase 4 — System Refinement and Analyst Usability (Next)
 
-- Relationships between independent alerts.
-- Alert correlation and aggregation.
-- Context-sensitive severity assessment.
-- Investigation of meaningful numerical scoring, confidence and risk assessment.
-- Combined evidence accounting while preserving original alerts.
-- A separate correlation report and potential configurable report visibility.
-
-### Phase 4 — Testing and Refinement
-
-- Real-world detection effectiveness exploration.
-- Runtime and memory efficiency.
-- External configuration interfaces.
-- Improved diagnostic reporting.
-- Stronger configuration and detection output validation.
-- Architectural refinement.
+- Organise and annotate related or subset findings while preserving exact evidence memberships.
+- Filter findings by severity, investigation priority and correlation characteristics.
+- Improve priority explainability through individual scoring contributions.
+- Introduce external configuration interfaces.
+- Explore refined behaviour through integrated synthetic traffic experiments.
+- Consider runtime efficiency, diagnostic improvements and stronger validation where useful.
 
 ### Additional Ideas
 
@@ -761,7 +935,11 @@ Implemented per-source cumulative statistical profiles, readiness-aware anomaly 
 
 Introduced the 5,000-record synthetic experiment, metric diagnostics, per-metric standard deviation flooring and effective standard deviation traceability. Investigated baseline adaptability and static calibration, retaining cumulative learning and existing static settings. The phase concluded with integrated scenario-level evaluation and conceptual preparation for alert correlation.
 
-These milestones are educational development milestones, not claims of production readiness or exhaustive verification. No new Git milestone is asserted here.
+### Phase 3 — Alert Correlation
+
+Implemented exact evidence membership correlation, deterministic finding construction, independent finding preservation, configurable investigation priority and maximum-member severity assessment. Added separate initialisation and execution boundaries for correlation and assessment, aggregate statistics and priority-ordered finding reporting. Integrated experiments demonstrated complete raw alert representation, scoring configuration changes and preservation of unassessed findings during prioritiser initialisation failure. The phase concluded with architectural reflection on overlapping evidence, dependent detection signals and analyst-facing organisation.
+
+These milestones are educational development milestones, not claims of production readiness or exhaustive verification.
 
 ## 15. Development Philosophy
 

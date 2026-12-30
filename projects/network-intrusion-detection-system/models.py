@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-
 @dataclass
 class NetworkConnection:
     timestamp: datetime
@@ -169,3 +168,32 @@ class BehaviouralAlertExecutionResult:
     status: str
     alerts: tuple[BehaviouralAlert, ...]
     failure: BehaviouralDetectionFailure | None
+
+@dataclass
+class CorrelatedFinding:
+    finding_id: str
+    alerts: tuple[Alert, ...]
+    grouping_record_ids: frozenset[str]
+    contributing_record_ids: frozenset[str]
+    severity: str | None = None
+    priority_score: float | None = None
+
+    @property
+    def alert_count(self) -> int:
+        return len(self.alerts)
+
+    @property
+    def alert_ids(self) -> tuple[str, ...]:
+        return tuple(alert.alert_id for alert in self.alerts)
+
+    @property
+    def rule_ids(self) -> frozenset[str]:
+        return frozenset(alert.rule_id for alert in self.alerts)
+
+    @property
+    def first_seen(self) -> datetime:
+        return min(alert.first_seen for alert in self.alerts)
+
+    @property
+    def is_correlated(self) -> bool:
+        return bool(self.grouping_record_ids)

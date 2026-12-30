@@ -15,6 +15,10 @@ from behavioural_initialiser import initialise_behavioural_detection
 from behavioural_executor import execute_behavioural_detection
 from behavioural_alert_executor import execute_behavioural_alert_generation
 from behavioural_reporter import generate_behavioural_statistics, format_behavioural_report
+from correlation.correlation_initialiser import initialise_correlation
+from correlation.correlation_executor import execute_correlation
+from correlation.finding_assessment_executor import execute_finding_assessment
+from correlation.correlation_reporter import generate_correlation_statistics, format_correlation_report
 
 RECOGNISED_RULES = {"UNUSUAL_DST_PORT", "HIGH_CONNECTION_FREQUENCY", "DESTINATION_DIVERSITY", "KNOWN_MALICIOUS_IP"}
 
@@ -93,6 +97,7 @@ def main():
     config = get_default_config()
     rules, failures = initialise_rules(config)
     behavioural_initialisation_result = initialise_behavioural_detection(config=config.behavioural_detection)
+    correlation_initialisation_result = initialise_correlation(config=config.correlation)
     file_path = config.data_file_path
     if len(rules) > 0:
         engine = DetectionEngine(rules)
@@ -132,10 +137,20 @@ def main():
     behavioural_execution_result = execute_behavioural_detection(records=eligible, detection_result=result, initialisation_result=behavioural_initialisation_result)
     behavioural_alert_execution_result = execute_behavioural_alert_generation(execution_result=behavioural_execution_result, initialisation_result=behavioural_initialisation_result)
     behavioural_stats = generate_behavioural_statistics(execution_result=behavioural_execution_result, alert_execution_result=behavioural_alert_execution_result)
+    combined_alerts = alerts + list(behavioural_alert_execution_result.alerts)
+    correlation_execution_result = execute_correlation(alerts=combined_alerts, initialisation_result=correlation_initialisation_result)
+    finding_assessment_execution_result = execute_finding_assessment(correlation_result=correlation_execution_result, initialisation_result=correlation_initialisation_result)
+    correlation_stats = generate_correlation_statistics(correlation_result=correlation_execution_result, assessment_result=finding_assessment_execution_result)
     detection_report = format_detection_report(statistics=detection_stats, result=result, show_alert_details=config.show_alert_details)
     behavioural_report = format_behavioural_report(stats=behavioural_stats, execution_result=behavioural_execution_result, alert_execution_result=behavioural_alert_execution_result, show_alert_details=config.show_alert_details)
+    correlation_report = format_correlation_report(stats=correlation_stats, 
+                                                   initialisation_result=correlation_initialisation_result, 
+                                                   correlation_result=correlation_execution_result, 
+                                                   assessment_result=finding_assessment_execution_result, 
+                                                   show_finding_details=config.show_finding_details)
     print(detection_report)
     print(behavioural_report)
+    print(correlation_report)
 
 if __name__ == "__main__":
     main()

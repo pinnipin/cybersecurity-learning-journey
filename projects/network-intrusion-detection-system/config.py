@@ -36,6 +36,22 @@ class BehaviouralDetectionConfig:
     alert: BehaviouralAlertConfig = field(default_factory=BehaviouralAlertConfig)
 
 @dataclass
+class FindingPriorityConfig:
+    severity_scores: dict[str, int | float] = field(default_factory=lambda: {"LOW": 20, "MEDIUM": 40, "HIGH": 60, "CRITICAL": 80})
+    diversity_bonus_per_rule: int | float = 5
+    max_diversity_bonus: int | float = 20
+    ioc_presence_bonus: int | float = 15
+    anomaly_magnitude_threshold: int | float = 5.0
+    anomaly_magnitude_bonus: int | float = 10
+    max_repetition_bonus: int | float = 5
+    repetition_decay_factor: int | float = 0.5
+
+@dataclass
+class CorrelationConfig:
+    enabled: bool = True
+    priority: FindingPriorityConfig = field(default_factory=FindingPriorityConfig)
+
+@dataclass
 class NIDSConfig:
     data_file_path: str
     enabled_rules: set[str]
@@ -45,7 +61,9 @@ class NIDSConfig:
     destination_diversity: DestinationDiversityConfig = field(default_factory=lambda: DestinationDiversityConfig(diversity_threshold=5, window_seconds=5, cooldown_seconds=5))
     known_malicious_ip: KnownMaliciousIPConfig = field(default_factory=lambda: KnownMaliciousIPConfig(malicious_ips=set()))
     behavioural_detection: BehaviouralDetectionConfig = field(default_factory=BehaviouralDetectionConfig)
+    correlation: CorrelationConfig = field(default_factory=CorrelationConfig)
+    show_finding_details: bool = False
 
 def get_default_config() -> NIDSConfig:
-    config = NIDSConfig(data_file_path="data/network_traffic_v1.csv", enabled_rules={"UNUSUAL_DST_PORT"})
+    config = NIDSConfig(data_file_path="data/network_traffic_v2.csv", enabled_rules={"UNUSUAL_DST_PORT"})
     return config
