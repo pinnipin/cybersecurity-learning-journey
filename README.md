@@ -35,7 +35,8 @@ See the [Projects](projects/) folder for source code and technical documentation
 | Week 01 | 12/12/2026 | [Security Analysis](weekly-challenges/week-01/README.md) | Defensive Security | Completed |
 | Week 02 | 19/12/2026 | [Networking Fundamentals and Network Security](weekly-challenges/week-02/README.md) | Networking | Completed |
 | Week 03 | 27/12/2026 | [Hashing and File Integrity](weekly-challenges/week-03/README.md) | Cryptography |Completed |
-| Week 04 | To be updated | To be updated | To be updated | Upcoming |
+| Week 04 | 2/1/2027 | [Permissions and Least Privilege](weekly-challenges/week-04/README.md) | Operating Systems | Completed |
+| Week 05 | To be updated | To be updated | To be updated | Upcoming |
 
 See the [Weekly Challenges](weekly-challenges/) folder for my technical write-ups.
 

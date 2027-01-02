@@ -50,6 +50,7 @@ class FindingPriorityConfig:
 class CorrelationConfig:
     enabled: bool = True
     priority: FindingPriorityConfig = field(default_factory=FindingPriorityConfig)
+    organisation_enabled: bool = True
 
 @dataclass
 class NIDSConfig:
@@ -59,11 +60,11 @@ class NIDSConfig:
     show_alert_details: bool = False
     high_connection_frequency: HighConnectionFrequencyConfig = field(default_factory=lambda: HighConnectionFrequencyConfig(connection_threshold=5, window_seconds=5, cooldown_seconds=5))
     destination_diversity: DestinationDiversityConfig = field(default_factory=lambda: DestinationDiversityConfig(diversity_threshold=5, window_seconds=5, cooldown_seconds=5))
-    known_malicious_ip: KnownMaliciousIPConfig = field(default_factory=lambda: KnownMaliciousIPConfig(malicious_ips=set()))
+    known_malicious_ip: KnownMaliciousIPConfig = field(default_factory=lambda: KnownMaliciousIPConfig(malicious_ips={"203.0.113.99"}))
     behavioural_detection: BehaviouralDetectionConfig = field(default_factory=BehaviouralDetectionConfig)
     correlation: CorrelationConfig = field(default_factory=CorrelationConfig)
     show_finding_details: bool = False
 
 def get_default_config() -> NIDSConfig:
-    config = NIDSConfig(data_file_path="data/network_traffic_v2.csv", enabled_rules={"UNUSUAL_DST_PORT"})
+    config = NIDSConfig(data_file_path="data/network_traffic_v2.csv", enabled_rules={"UNUSUAL_DST_PORT", "HIGH_CONNECTION_FREQUENCY", "DESTINATION_DIVERSITY", "KNOWN_MALICIOUS_IP"})
     return config

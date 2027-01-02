@@ -1,0 +1,2 @@
+[behavioural_detection.anomaly.bytes_sent]
+relative_deviation_threshhold = 0.75

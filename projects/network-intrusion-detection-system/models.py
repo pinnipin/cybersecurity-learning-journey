@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+
 @dataclass
 class NetworkConnection:
     timestamp: datetime
@@ -197,3 +198,12 @@ class CorrelatedFinding:
     @property
     def is_correlated(self) -> bool:
         return bool(self.grouping_record_ids)
+
+@dataclass(frozen=True)
+class FindingOrganisationResult:
+    findings: dict[str, CorrelatedFinding]
+    children: dict[str, frozenset[str]]
+
+    @property
+    def root_finding_ids(self) -> frozenset[str]:
+        return frozenset(self.findings.keys() - frozenset().union(*self.children.values()))

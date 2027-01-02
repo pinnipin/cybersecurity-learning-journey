@@ -1,5 +1,6 @@
+from collections import Counter
 from models import CorrelatedFinding
-from correlation.correlation_execution_models import CorrelationExecutionResult, FindingAssessmentExecutionResult, CorrelationInitialisationResult
+from correlation.correlation_execution_models import CorrelationExecutionResult, FindingAssessmentExecutionResult, CorrelationInitialisationResult, FindingOrganisationExecutionResult, FindingOrganisationResult
 
 def _calculate_percentage(numerator: int, denominator: int) -> float:
     if denominator == 0:
@@ -80,23 +81,42 @@ def _generate_priority_statistics(correlation_result: CorrelationExecutionResult
     mean = sum(priority_scores) / assessed_count
     return {"minimum": minimum, "maximum": maximum, "mean": mean}
 
-def generate_correlation_statistics(correlation_result: CorrelationExecutionResult, assessment_result: FindingAssessmentExecutionResult) -> dict:
+def _generate_organisation_statistics(organisation_execution_result: FindingOrganisationExecutionResult) -> dict:
+    if organisation_execution_result.status in {"DISABLED", "SKIPPED", "FAILED"}:
+        return {"root_findings": None, "non_root_findings": None, "immediate_relationships": None, "multi_parent_findings": None}
+    organisation_result = organisation_execution_result.organisation_result
+    root_findings = len(organisation_result.root_finding_ids)
+    non_root_findings = len(organisation_result.findings) - root_findings
+    immediate_relationships = sum(len(children) for children in organisation_result.children.values())
+    parent_relationships = Counter()
+    for children in organisation_result.children.values():
+        for child in children:
+            parent_relationships[child] += 1
+    return {
+        "root_findings": root_findings, 
+        "non_root_findings": non_root_findings, 
+        "immediate_relationships": immediate_relationships, 
+        "multi_parent_findings": sum(1 for count in parent_relationships.values() if count > 1)
+        }
+
+def generate_correlation_statistics(correlation_result: CorrelationExecutionResult, assessment_result: FindingAssessmentExecutionResult, organisation_execution_result: FindingOrganisationExecutionResult) -> dict:
     return {
         "execution": {
             "correlation_status": correlation_result.status,
-            "assessment_status": assessment_result.status
+            "assessment_status": assessment_result.status,
+            "organisation_status": organisation_execution_result.status
         },
         "alerts": _generate_alert_statistics(correlation_result),
         "findings": _generate_finding_statistics(correlation_result),
         "assessment": _generate_assessment_statistics(correlation_result, assessment_result),
-        "priority": _generate_priority_statistics(correlation_result, assessment_result)
+        "priority": _generate_priority_statistics(correlation_result, assessment_result),
+        "organisation": _generate_organisation_statistics(organisation_execution_result)
     }
 
-def _sort_findings_for_presentation(correlation_result: CorrelationExecutionResult, assessment_result: FindingAssessmentExecutionResult) -> list[CorrelatedFinding]:
-    assessed_count = assessment_result.assessed_finding_count
-    assessed_findings = correlation_result.findings[:assessed_count]
-    assessed_sorted = sorted(assessed_findings, key=lambda finding: finding.priority_score, reverse=True)
-    unassessed_findings = list(correlation_result.findings[assessed_count:])
+def _sort_findings_for_presentation(findings: list[CorrelatedFinding], assessed_finding_ids: set[str]) -> list[CorrelatedFinding]:
+    assessed_findings = [finding for finding in findings if finding.finding_id in assessed_finding_ids]
+    assessed_sorted = sorted(assessed_findings, key=lambda finding: (-finding.priority_score, finding.finding_id))
+    unassessed_findings = sorted([finding for finding in findings if finding.finding_id not in assessed_finding_ids], key=lambda finding: finding.finding_id)
     return assessed_sorted + unassessed_findings
 
 def _format_individual_finding(finding: CorrelatedFinding, is_assessed: bool) -> list[str]:
@@ -123,7 +143,43 @@ def _format_individual_finding(finding: CorrelatedFinding, is_assessed: bool) ->
             lines.append(f"  {record_id}")
     return lines
 
-def format_correlation_report(stats: dict, initialisation_result: CorrelationInitialisationResult, correlation_result: CorrelationExecutionResult, assessment_result: FindingAssessmentExecutionResult, show_finding_details: bool) -> str:
+def _format_finding_subtree(
+    finding_id: str,
+    organisation_result: FindingOrganisationResult,
+    assessed_finding_ids: set[str],
+    displayed_finding_ids: set[str],
+    depth: int
+) -> list[str]:
+    indentation = "    " * depth
+    if finding_id in displayed_finding_ids:
+        return [f"{indentation}{finding_id} (see earlier finding details)"]
+    lines = []
+    finding = organisation_result.findings[finding_id]
+    lines.extend([indentation + line for line in _format_individual_finding(finding=finding, is_assessed=(finding.finding_id in assessed_finding_ids))])
+    displayed_finding_ids.add(finding_id)
+    children = [organisation_result.findings[fid] for fid in organisation_result.children[finding_id]]
+    children = _sort_findings_for_presentation(children, assessed_finding_ids)
+    for child in children:
+        lines.append("")
+        lines.extend(_format_finding_subtree(finding_id=child.finding_id, organisation_result=organisation_result, assessed_finding_ids=assessed_finding_ids, displayed_finding_ids=displayed_finding_ids, depth=depth+1))
+    return lines
+    
+def _format_hierarchical_findings(organisation_result: FindingOrganisationResult, assessed_finding_ids: set[str]) -> list[str]:
+    output = []
+    displayed_finding_ids = set()
+    roots = [organisation_result.findings[fid] for fid in organisation_result.root_finding_ids]
+    roots = _sort_findings_for_presentation(roots, assessed_finding_ids)
+    for root in roots:
+        output.append("")
+        output.extend(_format_finding_subtree(finding_id=root.finding_id, organisation_result=organisation_result, assessed_finding_ids=assessed_finding_ids, displayed_finding_ids=displayed_finding_ids, depth=0))
+    return output
+
+def format_correlation_report(stats: dict,
+    initialisation_result: CorrelationInitialisationResult,
+    correlation_result: CorrelationExecutionResult,
+    assessment_result: FindingAssessmentExecutionResult,
+    organisation_execution_result: FindingOrganisationExecutionResult,
+    show_finding_details: bool) -> str:
     lines = []
     lines.append("========================================")
     lines.append("         CORRELATION REPORT")
@@ -132,6 +188,7 @@ def format_correlation_report(stats: dict, initialisation_result: CorrelationIni
     lines.append("EXECUTION STATUS")
     lines.append(f"Correlation: {stats['execution']['correlation_status']}")
     lines.append(f"Assessment: {stats['execution']['assessment_status']}")
+    lines.append(f"Organisation: {stats['execution']['organisation_status']}")
     lines.append("")
     lines.append("ALERT COVERAGE")
     lines.append(f"Input alerts: {stats['alerts']['input_alerts']}")
@@ -178,19 +235,35 @@ def format_correlation_report(stats: dict, initialisation_result: CorrelationIni
     lines.append(f"Unique grouping records: {stats['findings']['unique_grouping_records']}")
     lines.append(f"Unique contributing records: {stats['findings']['unique_contributing_records']}")
     lines.append("")
+    lines.append("ORGANISATION SUMMARY")
+    if stats['organisation']['root_findings'] is not None:
+        lines.append(f"Root findings: {stats['organisation']['root_findings']}")
+        lines.append(f"Non-root findings: {stats['organisation']['non_root_findings']}")
+        lines.append(f"Immediate relationships: {stats['organisation']['immediate_relationships']}")
+        lines.append(f"Multi-parent findings: {stats['organisation']['multi_parent_findings']}")
+    else:
+        lines.append("Root findings: N/A")
+        lines.append("Non-root findings: N/A")
+        lines.append("Immediate relationships: N/A")
+        lines.append("Multi-parent findings: N/A")
+    lines.append("")
     lines.append("INDIVIDUAL FINDINGS")
     if not show_finding_details:
         lines.append("Finding details disabled")
     elif stats['findings']['total_findings'] == 0:
         lines.append("No findings generated")
     else:
-        findings_sorted = _sort_findings_for_presentation(correlation_result, assessment_result)
-        for count, finding in enumerate(findings_sorted, start=1):
-            lines.append("")
-            lines.extend(_format_individual_finding(finding=finding, is_assessed=(count <= assessment_result.assessed_finding_count)))
+        assessed_finding_ids = {finding.finding_id for finding in correlation_result.findings[:assessment_result.assessed_finding_count]}
+        if organisation_execution_result.status == "COMPLETED":
+            lines.extend(_format_hierarchical_findings(organisation_result=organisation_execution_result.organisation_result, assessed_finding_ids=assessed_finding_ids))
+        else:
+            findings_sorted = _sort_findings_for_presentation(findings=list(correlation_result.findings), assessed_finding_ids=assessed_finding_ids)
+            for finding in findings_sorted:
+                lines.append("")
+                lines.extend(_format_individual_finding(finding=finding, is_assessed=(finding.finding_id in assessed_finding_ids)))
     lines.append("")
     lines.append("CORRELATION FAILURES")
-    combined_failures = list(initialisation_result.failures) + [correlation_result.failure] + [assessment_result.failure]
+    combined_failures = list(initialisation_result.failures) + [correlation_result.failure] + [assessment_result.failure] + [organisation_execution_result.failure]
     filtered_failures = [failure for failure in combined_failures if failure is not None]
     if not filtered_failures:
         lines.append("No failures recorded")

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from models import CorrelatedFinding
+from models import CorrelatedFinding, FindingOrganisationResult
 from correlation.correlation_engine import CorrelationEngine
 from correlation.finding_prioritiser import FindingPrioritiser
 
@@ -35,3 +35,9 @@ class FindingAssessmentExecutionResult:
     @property
     def unassessed_finding_count(self) -> int:
         return self.eligible_finding_count - self.assessed_finding_count
+
+@dataclass(frozen=True)
+class FindingOrganisationExecutionResult:
+    status: str
+    organisation_result: FindingOrganisationResult | None
+    failure: CorrelationFailure | None

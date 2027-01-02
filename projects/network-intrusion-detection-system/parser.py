@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from models import NetworkConnection, Record, ValidationIssue
 from pathlib import Path
+from exceptions import CSVHeaderError
 import csv
 
 def csv_parser(file_path: str) -> list[Record]:
@@ -10,12 +11,12 @@ def csv_parser(file_path: str) -> list[Record]:
         reader = csv.DictReader(f, restkey=RESTKEY_VALUE, restval=RESTVAL_VALUE)
         headers = reader.fieldnames
         if not headers:
-            raise ValueError("Missing headers detected")
+            raise CSVHeaderError("Missing headers detected")
         expected_headers = ["timestamp", "src_ip", "dst_ip", "src_port", "dst_port", "protocol", "packet_count", "bytes_sent", "bytes_received", "duration", "connection_state"]
         if set(headers) != set(expected_headers):
-            raise ValueError("Malformed headers detected")
+            raise CSVHeaderError("Malformed headers detected")
         if len(headers) != len(expected_headers):
-            raise ValueError("Wrong number of headers detected")
+            raise CSVHeaderError("Wrong number of headers detected")
         row_num = 0
         records = []
         for row in reader:

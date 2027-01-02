@@ -1,0 +1,8 @@
+enabled_rules = [
+    "UNUSUAL_DST_PORT",
+    "KNOWN_MALICIOUS_IP",
+    "UNUSUAL_DST_PORT"
+]
+
+[unusual_port]
+common_tcp_ports = [22, 80, 443, 443, 8443]

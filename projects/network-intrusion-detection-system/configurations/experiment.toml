@@ -1,0 +1,13 @@
+data_file_path = "data/network_traffic_v2.csv"
+show_alert_details = false
+show_finding_details = false
+
+[behavioural_detection]
+enabled = true
+min_observations = 50
+
+[behavioural_detection.anomaly.bytes_sent]
+relative_deviation_threshold = 0.75
+
+[correlation]
+organisation_enabled = false
